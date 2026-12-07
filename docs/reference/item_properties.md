@@ -70,6 +70,10 @@ What happened is recorded in `schedule.recurring` (each once-per-period item's t
 
 An item with no `frequency` whose `status` is `completed`, `complete`, `done`, `cancelled`, `canceled`, `abandoned` or `dropped` is not brought back by its due date, deadline or goal. `mark "<name>":completed` and `complete task <name>` both write `status: completed` onto such items. To reopen one, set its `status` back to `pending`.
 
+**Since 2026-12-07 (issue 53):** Done (`mark`, and Start day and `did` through the same function) closes only a **task or an appointment** without a `frequency` (`status: completed`); a habit, routine or timeblock without one gets its history instead (`completion_dates`, streaks). Every path that records a Done writes that history (issue 24).
+
+**A routine on today's plan holds its steps** (since 2026-12-07, issue 51): its steps (from its file, nested routines too) are not planned on their own while it is on the plan, whether it comes from the day template or the library.
+
 An unmet commitment can still bring a finished one-off back, because commitment targets are meant to repeat. Recurring items (with a `frequency`) are never hidden by their `status`. The decision log lists what was left out under `finished_one_offs_skipped`.
 
 ### Skipped today
