@@ -75,38 +75,40 @@ def _count_in_period(dates: list[str], period: str) -> int:
     return _count_in_period_on(dates, period, _periods().today())
 
 
-def _count_in_period_on(dates: list, period: str, today: date) -> int:
+def _count_in_period_on(dates: list, period: str, today: date, *, each_time: bool = False) -> int:
     """
-    How many of `dates` fall in the period containing `today`, up to `today`.
+    How many days of `dates` fall in the period containing `today`, up to `today`.
 
-    Each entry counts, so two completions on one day count twice (per-target
-    counts such as "post 10 times a week" rely on it; the scheduler counts days
-    instead, issue 28). Since step 1c the period comes from the shared helper,
-    so the tracker and the scheduler agree on where a week (Monday to Sunday),
-    month, quarter or year starts; before, this function had its own copy and
-    counted all-time for quarters and years. An unknown period still counts
-    every entry, as before (issue 28).
+    Days, not entries (issue 28, decided by the pilot 2026-12-07: "days, unless
+    the commitment says times"): a commitment counts the days something was done,
+    as the scheduler (`direction.py`) does, so two entries on one day count once.
+    A per-target count ("post 10 times a week": `count` on a target) counts each
+    entry (`each_time`), in the tracker and the scheduler alike
+    (`periods.done_times_by_date`). Before, the tracker counted every entry for
+    every commitment and the scheduler days for every commitment. A period
+    Chronos does not know is a week for both (`periods.period_bounds`); the
+    tracker used to count every entry ever. Today nothing in Chronos records an
+    item more than once a day (Home's Done, Start day and the check-in keep one
+    date per day), so "each time" counts only dates written several times, by
+    hand or by a future "one more" button (issue 54).
     """
     Periods = _periods()
-    kind = Periods.normalize_period(period)
-    if not kind:
-        return len(dates or [])
-    start, _ = Periods.period_bounds(today, kind)
-    count = 0
+    start, _ = Periods.period_bounds(today, period)
+    days = []
     for raw in dates or []:
         day = Periods.parse_day(raw)
         if day and start <= day <= today:
-            count += 1
-    return count
+            days.append(day)
+    return len(days) if each_time else len(set(days))
 
 
 def _period_key(d: date, period: str) -> str:
-    """The key `last_met` / `last_violation` store: the same forms as before step 1c."""
-    Periods = _periods()
-    kind = Periods.normalize_period(period)
-    if not kind:
-        return d.strftime("%Y-%m-%d")
-    return Periods.period_key(d, kind)
+    """
+    The key `last_met` / `last_violation` store: the same forms as before step 1c.
+    An unknown period is a week since issue 28 (2026-12-07), so its key is the
+    week's (it was the day's, which fired its triggers once a day).
+    """
+    return _periods().period_key(d, period)
 
 
 def _logged_completions(period: str, today: date) -> dict:
@@ -116,13 +118,10 @@ def _logged_completions(period: str, today: date) -> dict:
 
     Start day (the timer) records a completion only in these logs, never in the
     item's `completion_dates` (issue 24), so the tracker reads them as the
-    scheduler always did. Empty for an unknown period.
+    scheduler always did. An unknown period is a week (issue 28, 2026-12-07).
     """
     Periods = _periods()
-    kind = Periods.normalize_period(period)
-    if not kind:
-        return {}
-    start, _ = Periods.period_bounds(today, kind)
+    start, _ = Periods.period_bounds(today, period)
     try:
         by_date = Periods.completed_names_by_date(get_user_dir(), start, today)
     except Exception:
@@ -339,8 +338,10 @@ def get_commitment_status(c: dict, today: date | None = None) -> dict:
                     valid_target_count += 1
                     req = _target_required_count(it)
                     dates = _get_dates_for_target(t, n, for_never=False, logged=logged)
-                    tgt_progress = _count_in_period_on(dates, period, today)
-                    progress += tgt_progress
+                    tgt_progress = _count_in_period_on(dates, period, today, each_time=True)
+                    # A target adds at most what it needs, as in the scheduler
+                    # (issue 28, 2026-12-07): four gym days do not make up for no swim.
+                    progress += min(tgt_progress, req)
                     required_total += req
                     tgt_remaining = max(0, req - tgt_progress)
                     if tgt_progress < req:

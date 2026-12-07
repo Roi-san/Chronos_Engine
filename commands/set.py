@@ -166,6 +166,7 @@ def run(args, properties):
         return
 
     # Default path for other item types
+    prev_status = str(data.get('status') or '').strip().lower()
     data.update(item_properties_to_set)
     if item_type == 'milestone':
         # The Milestones widget's Complete button runs `set milestone ... status:completed`;
@@ -173,6 +174,10 @@ def run(args, properties):
         try:
             from modules.milestone import main as MilestoneModule  # type: ignore
             MilestoneModule.settle_progress(data)
+            # Completed by hand: its triggers and points, once, as when its count
+            # reaches 100% (issue 44, 2026-12-07).
+            if str(data.get('status') or '').strip().lower() == 'completed' and prev_status != 'completed':
+                MilestoneModule.on_completed(data, item_name)
         except Exception:
             pass
     write_item_data(item_type, item_name, data)

@@ -264,3 +264,33 @@ def done_dates(
             if name in done:
                 days.add(day)
     return days
+
+
+def done_times_by_date(
+    item: Optional[Dict[str, Any]],
+    names: Iterable[str],
+    library_by_name: Dict[str, Dict[str, Any]],
+    completed_by_date: Dict[date, set],
+) -> Dict[date, int]:
+    """
+    How many times the item was done on each day `done_dates` finds: each entry
+    in the item's own `completion_dates` counts (several on one day count
+    several times); a day known only from a lighter version or a daily log
+    counts once. For a commitment's per-target count ("post 10 times a week",
+    issue 28, 2026-12-07), which counts each time; everything else counts days.
+    The first of `names` is the item itself.
+    """
+    names = list(names)
+    times: Dict[date, int] = {day: 1 for day in done_dates(item, names, library_by_name, completed_by_date)}
+    if not names:
+        return times
+    own_name = names[0]
+    source = library_by_name.get(own_name) or (item if item and _token(item.get("name")) == own_name else None)
+    own: Dict[date, int] = {}
+    for raw in (source.get("completion_dates") or []) if isinstance(source, dict) else []:
+        parsed = parse_day(raw)
+        if parsed:
+            own[parsed] = own.get(parsed, 0) + 1
+    for day, count in own.items():
+        times[day] = max(times.get(day, 0), count)
+    return times

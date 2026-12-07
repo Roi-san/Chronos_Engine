@@ -246,6 +246,7 @@ def run(args, properties):
             minutes=minutes,
             count_as_completion=(status_lower == 'completed'),
             run_milestones=(status_lower == 'completed'),
+            date_str=target_date,
         )
 
     else:
@@ -266,6 +267,7 @@ def run(args, properties):
             minutes=minutes,
             count_as_completion=(status_lower == 'completed'),
             run_milestones=(status_lower == 'completed'),
+            date_str=target_date,
         )
 
 def get_help_message():

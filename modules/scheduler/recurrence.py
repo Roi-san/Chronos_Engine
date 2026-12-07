@@ -118,6 +118,65 @@ def parse_frequency(frequency: Any) -> Dict[str, Any]:
     return info
 
 
+# ------------------------------------------------------------------- streaks
+
+def _turn_of(day: date, info: Dict[str, Any]) -> date:
+    """The turn a completion on `day` belongs to: its day, its period's first day,
+    or (for listed weekdays) the latest listed day on or before it, so a late one
+    still counts for the turn it was late for."""
+    if info["rhythm"] == "period":
+        return Periods.period_bounds(day, info["period"])[0]
+    if info["rhythm"] == "weekdays":
+        wanted = {_WEEKDAY_INDEX[name] for name in info["weekdays"]}
+        for back in range(7):
+            candidate = day - timedelta(days=back)
+            if candidate.weekday() in wanted:
+                return candidate
+    return day
+
+
+def _turn_before(turn: date, info: Dict[str, Any]) -> date:
+    if info["rhythm"] == "period":
+        return Periods.previous_period_bounds(turn, info["period"])[0]
+    if info["rhythm"] == "weekdays":
+        return _turn_of(turn - timedelta(days=1), info)
+    return turn - timedelta(days=1)
+
+
+def next_streak(streak: Any, last_done: Any, done: Any, frequency: Any) -> int:
+    """
+    The streak after a completion on `done`, when the last one was on `last_done`
+    with a streak of `streak` (issue 30, 2026-12-07; the D2 design's follow-up).
+
+    A streak counts turns done in a row, in the item's own rhythm: days for a
+    daily item (and for one with no or an unknown frequency, as before), weeks
+    for a weekly one, months for a monthly one, quarters, years, and for
+    "monday, thursday" the listed days (done late, on a Friday, it still counts
+    for Thursday). Done again in the same turn: the streak stays. The turn right
+    after the last one: one more. Otherwise it starts again at 1. A skipped turn
+    is not a turn done, so it ends a streak, as Skip did for daily habits.
+    Every writer of `current_streak` uses this (routine_steps.record_history,
+    tracking.mark_complete, the habit module).
+    """
+    day = Periods.parse_day(done)
+    last = Periods.parse_day(last_done)
+    try:
+        streak = int(streak or 0)
+    except (TypeError, ValueError):
+        streak = 0
+    if day is None or last is None:
+        return 1
+    info = parse_frequency(frequency)
+    if info["rhythm"] not in ("period", "weekdays"):
+        info = {"rhythm": "daily"}
+    turn, last_turn = _turn_of(day, info), _turn_of(last, info)
+    if turn == last_turn:
+        return max(streak, 1)
+    if _turn_before(turn, info) == last_turn:
+        return streak + 1
+    return 1
+
+
 # ----------------------------------------------------------------- its turn
 
 def _day_number(value: Any) -> Optional[int]:

@@ -223,6 +223,9 @@ def evaluate_commitment(
         item = library_by_identity.get(identity)
         names = [_token(row.get("name"))] + mini_names_for(item, library)
         days = _done_dates(item, names, library_by_name, completed_by_date)
+        # Days, except a per-target count ("post 10 times a week"), which counts
+        # each time (issue 28, decided 2026-12-07; the tracker counts the same way).
+        per_day = Periods.done_times_by_date(item, names, library_by_name, completed_by_date) if per_target else {d: 1 for d in days}
         try:
             required = max(1, int(row.get("count") if row.get("count") is not None else 1))
         except (TypeError, ValueError):
@@ -232,8 +235,8 @@ def evaluate_commitment(
             "name": str(row.get("name")).strip(),
             "type": _token(row.get("type")),
             "required": required,
-            "progress": sum(1 for day in days if start <= day <= target_date),
-            "previous": sum(1 for day in days if prev_start <= day <= prev_end),
+            "progress": sum(n for day, n in per_day.items() if start <= day <= target_date),
+            "previous": sum(n for day, n in per_day.items() if prev_start <= day <= prev_end),
             "done_today": target_date in days,
             "has_history": any(day < start for day in days),
             "exists": item is not None,

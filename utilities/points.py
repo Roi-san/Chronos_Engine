@@ -46,7 +46,8 @@ def get_history(last=None):
     return led
 
 
-def add_points(delta: int, *, reason: str = '', source_item: str | None = None, tags: list | None = None):
+def add_points(delta: int, *, reason: str = '', source_item: str | None = None, tags: list | None = None,
+               for_day: str | None = None):
     st = _load_state()
     st['balance'] = int(st.get('balance', 0)) + int(delta)
     entry = {
@@ -56,6 +57,10 @@ def add_points(delta: int, *, reason: str = '', source_item: str | None = None, 
     }
     if source_item:
         entry['source'] = source_item
+    if for_day:
+        # The day the points are for (a Yesterday check-in is for yesterday), so
+        # "once per item per day" can be checked (issue 4, 2026-12-07).
+        entry['for'] = str(for_day)
     if tags:
         entry['tags'] = tags
     st.setdefault('ledger', [])
@@ -105,15 +110,45 @@ def _load_config():
         return {}
 
 
-def award_on_complete(item_type: str, item_name: str, *, minutes: int | None = None):
+def _ledger_day(entry: dict) -> str:
+    """The day a ledger entry is for: its `for`, else (older entries) the day it was written."""
+    return str(entry.get('for') or entry.get('date') or '')[:10]
+
+
+def already_awarded(item_type: str, item_name: str, date_str: str) -> bool:
+    """True when this item's completion points were already given for `date_str`."""
+    reason = f"complete:{item_type}"
+    name = str(item_name or '').strip().lower()
+    for entry in _load_state().get('ledger') or []:
+        if not isinstance(entry, dict) or entry.get('reason') != reason:
+            continue
+        if str(entry.get('source') or '').strip().lower() == name and _ledger_day(entry) == date_str:
+            return True
+    return False
+
+
+def award_on_complete(item_type: str, item_name: str, *, minutes: int | None = None, date_str: str | None = None):
+    """
+    Completion points for an item, once per item per day (issue 4, decided by the
+    pilot 2026-12-07: "YES once per day per item"). Every path that records a Done
+    (Home's Done, `complete`, `did` and the Yesterday check-in, Start day, the Habit
+    Tracker widget) comes here, so Done plus `complete`, or Done, undo and Done
+    again, give the points once. `date_str` is the day the completion is for
+    (default: today, `periods.today()`). Returns the points given, or None.
+    """
     cfg = _load_config().get('earn') or {}
     base = int(cfg.get(item_type, 0) or 0)
     if base <= 0:
+        return None
+    if not date_str:
+        from modules.scheduler import periods as Periods
+        date_str = Periods.today().isoformat()
+    if already_awarded(item_type, item_name, str(date_str)):
         return None
     # Optional simple minutes multiplier: +1 point per 30 minutes
     bonus = 0
     if isinstance(minutes, int) and minutes > 0:
         bonus = minutes // 30
     total = base + bonus
-    add_points(total, reason=f"complete:{item_type}", source_item=item_name)
+    add_points(total, reason=f"complete:{item_type}", source_item=item_name, for_day=str(date_str))
     return total

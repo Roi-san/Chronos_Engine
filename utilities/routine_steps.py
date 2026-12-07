@@ -140,7 +140,8 @@ def record_history(item_type: str, name: str, date_str: str, *, include_bad: boo
     when the last completion was the day before `date_str` (it compared with the
     day before the real today, wrong only for a date given explicitly, such as
     the calendar's day view), and a second Done on the same day changes nothing
-    (it reset the streak to 1).
+    (it reset the streak to 1). Since issue 30 (2026-12-07) the streak counts the
+    item's own turns (weeks for a weekly habit), `recurrence.next_streak`.
     """
     data = _read_item(_token(item_type), name)
     if data is None:
@@ -161,12 +162,12 @@ def record_history(item_type: str, name: str, date_str: str, *, include_bad: boo
     if last and last > date_str:
         # Done on an earlier day than the latest completion: history only.
         return _write_item(item_type, name, data)
-    try:
-        before = (datetime.strptime(date_str, "%Y-%m-%d") - timedelta(days=1)).strftime("%Y-%m-%d")
-    except ValueError:
-        before = ""
+    # The streak counts turns in the item's own rhythm (issue 30, 2026-12-07):
+    # weeks for a weekly habit, the listed days for "monday, thursday"; days as
+    # before for a daily one. One rule: recurrence.next_streak.
+    from modules.scheduler import recurrence as Recurrence
+    data["current_streak"] = Recurrence.next_streak(data.get("current_streak"), last, date_str, data.get("frequency"))
     data["last_completed"] = date_str
-    data["current_streak"] = int(data.get("current_streak") or 0) + 1 if last == before else 1
     if int(data.get("current_streak") or 0) > int(data.get("longest_streak") or 0):
         data["longest_streak"] = data["current_streak"]
     return _write_item(item_type, name, data)

@@ -110,20 +110,32 @@ def _evaluate_milestone(m: dict, name: str) -> bool:
     if computed['progress']['percent'] >= 100 and str(m.get('status','')).lower() != 'completed':
         m['status'] = 'completed'
         m['completed'] = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-        _fire_triggers(m)
-        try:
-            from utilities import points as Points
-            if not m.get('points_awarded'):
-                Points.award_on_complete('milestone', name, minutes=None)
-                m['points_awarded'] = True
-        except Exception:
-            pass
+        on_completed(m, name)
     # Move into in-progress if >0 and not finished
     if 0 < computed['progress']['percent'] < 100 and str(m.get('status','')).lower() == 'pending':
         m['status'] = 'in-progress'
     # Completed by hand before the count got there: still 100% (issue 41d).
     settle_progress(m)
     return m != before
+
+
+def on_completed(m: dict, name: str) -> None:
+    """
+    What happens when a milestone becomes completed, however it got there: its
+    count or checklist reached 100% (above), or by hand, the Milestones widget's
+    Complete button or `set milestone ... status:completed` (issue 44,
+    2026-12-07: by hand it gave no points and fired nothing). Fires its
+    `on_complete` triggers and gives its points once (`points_awarded`).
+    The caller writes `m`.
+    """
+    _fire_triggers(m)
+    try:
+        from utilities import points as Points
+        if not m.get('points_awarded'):
+            Points.award_on_complete('milestone', name, minutes=None)
+            m['points_awarded'] = True
+    except Exception:
+        pass
 
 
 def _track_milestone(milestone_name: str):

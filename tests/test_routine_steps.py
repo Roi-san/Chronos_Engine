@@ -194,7 +194,8 @@ class DoneOnHome(unittest.TestCase):
         from utilities import points as Points
         calls = []
         original = Points.award_on_complete
-        Points.award_on_complete = lambda item_type, name, minutes=None: calls.append(name) or 0
+        # `**kwargs` since 2026-12-07: the day the points are for (`date_str`, issue 4).
+        Points.award_on_complete = lambda item_type, name, minutes=None, **kwargs: calls.append(name) or 0
         try:
             with Day() as day:
                 day.mark("Bedtime Routine", "completed")

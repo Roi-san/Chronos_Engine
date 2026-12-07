@@ -685,12 +685,19 @@ def _record_schedule_completion(block, status: str = "completed"):
     except Exception:
         pass
 
+    # The follow-ups every Done path runs (step 3, 2026-12-07): commitments,
+    # milestones and points, once per item per day (issue 4). Before, Start day
+    # gave points only, so a commitment's triggers waited for the next Home Done.
     if status == "completed":
         try:
             item_type = block.get("type") or block.get("item_type")
             minutes = _block_minutes_value(block)
             if item_type:
-                Points.award_on_complete(str(item_type), name, minutes=minutes if isinstance(minutes, int) else None)
+                from utilities.completion_effects import run_completion_effects
+                run_completion_effects(
+                    str(item_type), name,
+                    minutes=minutes if isinstance(minutes, int) else None,
+                    count_as_completion=True, run_milestones=True, date_str=schedule_date)
         except Exception:
             pass
 

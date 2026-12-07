@@ -62,14 +62,12 @@ def mark_complete(item_type: str, item_name: str, minutes: int | None = None, co
         if today not in data["completion_dates"]:
             data["completion_dates"].append(today)
 
+        # The streak counts the item's own turns (weeks for a weekly habit; issue 30,
+        # 2026-12-07): the one rule in recurrence.next_streak. Done again today keeps it.
+        from modules.scheduler import recurrence as Recurrence
         last_completed = data.get("last_completed")
-        if last_completed == yesterday:
-            data["current_streak"] = int(data.get("current_streak", 0)) + 1
-        elif last_completed == today:
-            # already counted today; keep current_streak as-is
-            data["current_streak"] = int(data.get("current_streak", 0)) or 1
-        else:
-            data["current_streak"] = 1
+        data["current_streak"] = Recurrence.next_streak(
+            data.get("current_streak", 0), last_completed, today, data.get("frequency"))
 
         if data["current_streak"] > int(data.get("longest_streak", 0)):
             data["longest_streak"] = data["current_streak"]

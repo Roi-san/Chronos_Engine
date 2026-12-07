@@ -10950,6 +10950,33 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                     return
                 today = datetime.now().strftime("%Y-%m-%d")
                 polarity = str(data.get("polarity") or "good").strip().lower()
+                if not parsed.path.endswith("/incident") and polarity != "bad":
+                    # Done on a good habit goes the way every other Done goes (step 3,
+                    # 2026-12-07): before, this copy wrote only the history (streaks
+                    # by days), gave no points and ran no follow-ups. On today's plan:
+                    # `mark`, as Home's Done (the day's log too, so Home shows it
+                    # done); otherwise the history and the follow-ups
+                    # (completion_effects.record_done).
+                    on_plan = False
+                    try:
+                        from modules.scheduler import schedule_path_for_date, load_schedule_payload_for_date, extract_schedule_items
+                        from commands.mark import find_item_in_nested_schedule
+                        plan_path = schedule_path_for_date(today)
+                        if os.path.exists(plan_path):
+                            plan_items = extract_schedule_items(load_schedule_payload_for_date(today, path=plan_path))
+                            on_plan = bool(find_item_in_nested_schedule(plan_items, name))
+                    except Exception:
+                        on_plan = False
+                    if on_plan:
+                        ok, out, err = run_console_command("mark", [f"{name}:completed"])
+                        if not ok:
+                            self._write_json(500, {"ok": False, "error": "Failed to mark the habit done", "stdout": out, "stderr": err})
+                            return
+                    else:
+                        from utilities.completion_effects import record_done
+                        record_done("habit", name, today)
+                    self._write_json(200, {"ok": True, "name": name, "action": "complete", "date": today})
+                    return
                 completion_dates = data.get("completion_dates") if isinstance(data.get("completion_dates"), list) else []
                 incident_dates = data.get("incident_dates") if isinstance(data.get("incident_dates"), list) else []
                 previous_last_completed = data.get("last_completed")
@@ -10975,6 +11002,7 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                     data["clean_current_streak"] = 0
                     action = "incident"
                 else:
+                    # Not reached since 2026-12-07 (a good habit's Done returns above); kept as it was.
                     yesterday = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
                     if previous_last_completed == yesterday:
                         data["current_streak"] = int(data.get("current_streak", 0) or 0) + 1

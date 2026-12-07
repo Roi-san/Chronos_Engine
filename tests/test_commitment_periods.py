@@ -79,6 +79,9 @@ class TrackerPeriods(unittest.TestCase):
 
     def test_two_completions_on_one_day_still_count_twice(self):
         # Unchanged on purpose (issue 28): the tracker counts completions, the scheduler counts days.
+        # 2026-12-07 (issue 28 decided: days, unless the commitment says "times"): still two,
+        # because a per-target count is the "times" case; the scheduler now counts it the same way.
+        # Without per-target counts both count days (tests/test_one_record.py).
         files = {"habits/gym_session.yml": _gym(completion_dates=["2026-04-14", "2026-04-14"])}
         commitment = _commitment(targets=[{"type": "habit", "name": "Gym session", "count": 2}])
         status = _status(files, commitment)
@@ -91,7 +94,10 @@ class TrackerPeriods(unittest.TestCase):
         self.assertEqual(Commitment._period_key(THURSDAY, "day"), "2026-04-16")
         self.assertEqual(Commitment._period_key(THURSDAY, "quarter"), "2026-Q2")
         self.assertEqual(Commitment._period_key(THURSDAY, "year"), "2026")
-        self.assertEqual(Commitment._period_key(THURSDAY, "fortnight"), "2026-04-16")   # unknown: a day key, as before
+        # 2026-12-07 (issue 28): an unknown period is a week for the tracker too (it was
+        # counted all-time with a day key, so its triggers could fire once a day).
+        # Before: self.assertEqual(Commitment._period_key(THURSDAY, "fortnight"), "2026-04-16")
+        self.assertEqual(Commitment._period_key(THURSDAY, "fortnight"), "2026-W16")
 
 
 if __name__ == "__main__":

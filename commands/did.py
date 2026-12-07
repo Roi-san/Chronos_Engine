@@ -199,10 +199,19 @@ def run(args, properties):
         except Exception as exc:
             print(f"Warning: could not count the steps of '{block_name}': {exc}")
 
-    if Points and status in {"completed", "partial"} and item_type:
+    # The follow-ups every Done path runs (step 3, 2026-12-07): commitments,
+    # milestones and points, once per item per day for the day logged (issue 4;
+    # the Yesterday check-in's points are for yesterday). A partial still earns
+    # points here, as before, but does not move milestones.
+    if status in {"completed", "partial"} and item_type:
         try:
+            from utilities.completion_effects import run_completion_effects
             minutes = _minutes_between(actual_start, actual_end)
-            Points.award_on_complete(item_type, block_name, minutes=minutes if isinstance(minutes, int) else None)
+            run_completion_effects(
+                str(item_type), block_name,
+                minutes=minutes if isinstance(minutes, int) else None,
+                count_as_completion=True, run_milestones=(status == "completed"),
+                date_str=target_date)
         except Exception:
             pass
 
