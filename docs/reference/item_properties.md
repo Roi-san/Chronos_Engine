@@ -72,7 +72,7 @@ An item with no `frequency` whose `status` is `completed`, `complete`, `done`, `
 
 **Since 2026-12-07 (issue 53):** Done (`mark`, and Start day and `did` through the same function) closes only a **task or an appointment** without a `frequency` (`status: completed`); a habit, routine or timeblock without one gets its history instead (`completion_dates`, streaks). Every path that records a Done writes that history (issue 24).
 
-**Streaks count turns** (since 2026-12-07, issue 30): `current_streak` and `longest_streak` count turns done in a row in the item's own rhythm: days for a daily item (and for one with no or an unknown `frequency`), weeks for `weekly`, months for `monthly`, quarters, years, and the listed days for `frequency: monday, thursday` (done a day late still counts for its turn). Done twice in one turn keeps the streak; a skipped or missed turn ends it. `current_streak` is written at a Done, so it still shows an old streak after one ends (issue 55).
+**Streaks count turns** (since 2026-12-07, issue 30): `current_streak` and `longest_streak` count turns done in a row in the item's own rhythm: days for a daily item (and for one with no or an unknown `frequency`), weeks for `weekly`, months for `monthly`, quarters, years, and the listed days for `frequency: monday, thursday` (done a day late still counts for its turn). Done twice in one turn keeps the streak; a skipped or missed turn ends it. `current_streak` is written at a Done, so it still shows an old streak after one ends (issue 55). (Changed 2026-12-07, issue 55: readers now show `recurrence.live_streak`, 0 once the streak is broken; the file keeps the stored number until the next Done starts again at 1.)
 
 **Points** for a completion are given once per item per day (since 2026-12-07, issue 4), by every path that records a Done; the ledger (`user/Rewards/points.yml`) notes the day they are for (`for`). A milestone gives its points once, also when completed by hand (issue 44).
 
@@ -106,6 +106,7 @@ A template child takes these properties from its parent template unless it sets 
 ### Times
 
 - `start_time` / `end_time` (HH:MM): The fields Kairos places by.
+- `late_window` (since 2026-12-07, issue 14): how long after its slot has ended an item still comes back when the rest of today is planned (`"1h"`, `"90m"`, `90`, `0` / `"never"`, `"always"`). Default `missed_slot_window_minutes` in `scheduling_settings.yml`, else 180 minutes. After that the item is "missed": not planned, listed on Home with Done and Skip. On the item or on its day-template block. `docs/scheduling/missed_slots.md`.
 - `ideal_start_time` / `ideal_end_time`, `start` / `end`: Accepted as fallbacks when `start_time` / `end_time` are missing; the Day Builder and Routine Builder write `ideal_*`. An explicit `start_time` / `end_time` always wins.
 
 **`when` (since 2026-11-20, decision D8):** a clock time (`when: "21:00"`, the same as `start_time`) or a part of the day: `morning` (from waking up, the end of the day's sleep block, to 12:00), `afternoon` (12:00-17:00), `evening` (17:00 to bedtime), `before bed` (the last two hours before bedtime; placed as late as possible). A wish like a clock time: kept when its part has a free stretch, else planned like any item, and Home says why. `modules/scheduler/day_parts.py`. Home's capture box and the Routine Builder write it.

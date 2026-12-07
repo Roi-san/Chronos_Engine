@@ -57,6 +57,8 @@ Identical dumps mean the change did not move anything in those fake lives. When 
 
 `chore_setup_check.js` walks the Chore Setup wizard to the end (six built-in chores and one custom weekly chore, days picked where offered) and prints what the wizard says; `python scripts/regression/chore_files.py <export>` then lists what it really wrote (`frequency`, `day`, `duration`, `created`, and any nested `data` field). Always compare the two: the dashboard reported a console command as done whenever it exits normally (issue 23, fixed 2026-12-07; still compare, the screen is only as honest as the command).
 
+`missed_and_streak_check.js` (2026-12-07, issues 14, 55, 7) on a pilot-like export (seed in the work log of 2026-12-07): Plan my day, then Home's "Missed today" (Done writes the log), the Habit Tracker's streak 0 for a broken streak, and whether the Yesterday check-in opens by itself (with an open task yesterday, and once it is all logged). `checkin_rule_check.mjs` tests the popup's rule (`hasOpenItems`) in Node.
+
 `honest_failures_check.js` (2026-12-07, issue 23) captures a task on Home, plans the day, hides the day's plan file and presses Done: Home must give the reason ("Could not update ... There is no plan for <date> yet") and the day's log on disk must not have the task; then it puts the plan back, presses Done again and checks the log. Usage: `node honest_failures_check.js <base url> <export dir> <screenshot dir>` (it renames the plan file in the export, so pass the export's folder).
 
 ```bash
