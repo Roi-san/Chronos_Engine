@@ -392,7 +392,12 @@ def _check_habit_streak(days: int) -> bool:
         if polarity == "bad":
             streak = _to_int(h.get("clean_current_streak"), 0)
         else:
-            streak = _to_int(h.get("current_streak"), 0)
+            # 0 once broken (issue 55): a stale stored streak must not earn an achievement.
+            try:
+                from modules.scheduler import recurrence as Recurrence
+                streak = Recurrence.live_streak(h)
+            except Exception:
+                streak = _to_int(h.get("current_streak"), 0)
         if streak >= days:
             return True
     return False

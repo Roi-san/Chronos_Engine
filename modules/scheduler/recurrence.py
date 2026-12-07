@@ -177,6 +177,44 @@ def next_streak(streak: Any, last_done: Any, done: Any, frequency: Any) -> int:
     return 1
 
 
+def live_streak(item: Dict[str, Any], today: Any = None) -> int:
+    """
+    The streak as it stands today (issue 55, 2026-12-07): the stored
+    `current_streak` while its last done turn is this turn or the one before
+    (it can still go on), else 0. `current_streak` is only written at a Done,
+    so without this a habit stopped two weeks ago still showed its old streak.
+    The last done day is `last_completed`, else the latest `completion_dates`;
+    with neither, nothing says the streak broke and the stored number stays.
+    Readers: the Habit Tracker (`/api/habits`), the habit's info, reviews,
+    trends and achievements.
+    """
+    if not isinstance(item, dict):
+        return 0
+    try:
+        streak = int(item.get("current_streak") or 0)
+    except (TypeError, ValueError):
+        return 0
+    if streak <= 0:
+        return 0
+    last = Periods.parse_day(item.get("last_completed"))
+    if last is None:
+        days = [Periods.parse_day(d) for d in item.get("completion_dates") or []]
+        days = [d for d in days if d is not None]
+        last = max(days) if days else None
+    if last is None:
+        return streak
+    day = Periods.parse_day(today) if today is not None else date.today()
+    if day is None:
+        return streak
+    info = parse_frequency(item.get("frequency"))
+    if info["rhythm"] not in ("period", "weekdays"):
+        info = {"rhythm": "daily"}
+    turn, last_turn = _turn_of(day, info), _turn_of(last, info)
+    if last_turn >= turn or _turn_before(turn, info) == last_turn:
+        return streak
+    return 0
+
+
 # ----------------------------------------------------------------- its turn
 
 def _day_number(value: Any) -> Optional[int]:

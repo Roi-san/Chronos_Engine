@@ -121,6 +121,7 @@ function injectStyles() {
     .home-saved-name { font-size:13px; font-weight:600; }
     .home-saved-why { grid-column:1 / 2; font-size:12px; color:var(--chronos-text-muted, #9ca7bd); line-height:1.45; }
     .home-saved li > button { grid-row:1 / span 2; grid-column:2; }
+    .home-missed-actions { grid-row:1 / span 2; grid-column:2; display:flex; gap:6px; }
     .home-note { font-size:12px; color:var(--chronos-text-muted, #9ca7bd); margin:8px 0 0; min-height:16px; }
     .home-note.error { color:var(--chronos-danger, #ef6a6a); }
     .home-note.ok { color:var(--chronos-success, #5bdc82); }
@@ -639,6 +640,35 @@ export function mount(el, context) {
     );
   }
 
+  // Missed today (issue 14, decision D4): its time passed more than its late
+  // window ago, so Kairos did not move it to later. Done / Skip log it for its
+  // slot through `did` (the item's history, points and follow-ups, as Done).
+  const logMissed = (row, status) => act(status === 'completed' ? 'Marking done' : 'Skipping', async () => {
+    const properties = { status, type: row.type };
+    if (row.start) properties.start_time = row.start;
+    if (row.end) properties.end_time = row.end;
+    const result = await postJSON('/api/cli', { command: 'did', args: [row.name], properties });
+    const why = String(result.data?.stderr || result.data?.error || '').split('\n')[0];
+    if (!result.ok) return { note: { text: `Could not update "${row.name}". ${why}`.trim(), tone: 'error' } };
+    return { note: { text: status === 'completed' ? `Done: ${row.name}` : `Skipped: ${row.name}`, tone: 'ok' } };
+  });
+
+  function renderMissed(s) {
+    const rows = s.today?.exists ? (s.today?.missed || []) : [];
+    if (!rows.length) return null;
+    return h('section', { class: 'home-card' },
+      h('h2', { class: 'home-card-title' }, 'Missed today'),
+      h('ul', { class: 'home-saved home-missed' }, rows.map((row) => h('li', {},
+        h('span', { class: 'home-saved-name', text: row.start ? `${row.name} · ${row.start} – ${row.end}` : row.name }),
+        h('span', { class: 'home-missed-actions' },
+          h('button', { class: 'home-btn small', text: 'Done', disabled: state.busy, onclick: () => logMissed(row, 'completed') }),
+          h('button', { class: 'home-btn small ghost', text: 'Skip', disabled: state.busy, onclick: () => logMissed(row, 'skipped') }),
+        ),
+        h('span', { class: 'home-saved-why', text: row.text }),
+      ))),
+    );
+  }
+
   // What today's status left out, with a way to have it anyway. Nothing is
   // dropped silently: the pilot sees it and decides.
   function renderSaved(s) {
@@ -969,7 +999,7 @@ export function mount(el, context) {
       renderHero(s),
       h('div', { class: 'home-grid-top' },
         h('div', { class: 'home-col' }, renderNow(s), renderStatus(s), renderCapture(s)),
-        h('div', { class: 'home-col' }, renderDay(s), renderSaved(s), renderSetup(s)),
+        h('div', { class: 'home-col' }, renderDay(s), renderMissed(s), renderSaved(s), renderSetup(s)),
       ),
       renderLife(s),
       renderFoot(s),

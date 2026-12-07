@@ -8,6 +8,18 @@ from typing import Dict, Any, Tuple, List
 from modules.sequence.registry import ensure_data_home, update_database_entry, load_registry
 from modules.sequence.behavior_builder import build_behavior_db
 
+
+def _live_streak(data):
+    """The streak as it stands today, 0 once broken (issue 55, recurrence.live_streak)."""
+    try:
+        from modules.scheduler import recurrence as Recurrence
+        return Recurrence.live_streak(data)
+    except Exception:
+        try:
+            return int((data or {}).get("current_streak") or 0)
+        except Exception:
+            return 0
+
 ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 USER_DIR = os.path.join(ROOT_DIR, "user")
 DATA_DIR = os.path.join(USER_DIR, "data")
@@ -157,7 +169,7 @@ def _fetch_habit_stats() -> Dict[str, Any]:
                             pass
             else:
                 # Good habit streaks
-                current_streak = int(data.get("current_streak", 0))
+                current_streak = _live_streak(data)
                 longest_streak = int(data.get("longest_streak", 0))
                 
                 if current_streak > 0:
@@ -510,7 +522,7 @@ def _superlative_habit(habit_stats: Dict[str, Any]) -> str:
                 data = yaml.safe_load(f) or {}
             polarity = str(data.get("polarity", "good")).lower()
             if polarity != "bad":
-                streak = int(data.get("current_streak", 0))
+                streak = _live_streak(data)
                 if streak > best_streak:
                     best_streak = streak
                     best_name = data.get("name", os.path.splitext(filename)[0])

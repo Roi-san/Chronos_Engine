@@ -103,6 +103,14 @@ RUNTIME_HELPER_DEFAULT_MIN_GAP_MINUTES = 1
 # archived v1 scheduler used.
 BREATHING_ROOM_DEFAULT_MINUTES = 5
 BREATHING_ROOM_DEFAULT_INTERVAL_MINUTES = 45
+# A missed fixed-time item (issue 14, decision D4, the pilot 2026-12-07): when
+# the rest of today is planned after an item's slot has passed, the item comes
+# back only this long after the slot ended; after that it is "missed" (not
+# planned, listed on Home). `missed_slot_window_minutes` in
+# scheduling_settings.yml, or `late_window` on the item. docs/scheduling/missed_slots.md
+MISSED_SLOT_DEFAULT_WINDOW_MINUTES = 180
+# Template blocks that are time, not a to-do: once passed they simply go.
+TIME_BLOCK_TYPES = {"timeblock", "time_block", "block", "anchor", "buffer", "break", "free", "sleep"}
 # Items without a length (decision D1, docs/scheduling/item_lengths.md). Kairos
 # cannot place a 0-minute item, so a task or habit with no usable length gets the
 # default (`default_duration_minutes` in scheduling_settings.yml), and a routine
@@ -1834,8 +1842,9 @@ class KairosV2Scheduler:
         # Timed blocks are authored under `children` (Day Builder) as well as under
         # `sequence`. `_collect_structural_sequence` already skips every fixed-time
         # node, so they must all be discovered here or they vanish from the day.
+        all_fixed_time_nodes = self._discover_fixed_time_structure_nodes(expanded_nodes)
         active_fixed_time_nodes = self._apply_runtime_horizon_to_surfaces(
-            self._discover_fixed_time_structure_nodes(expanded_nodes),
+            all_fixed_time_nodes,
             state,
             duration_keys=("duration_minutes", "duration"),
         )
@@ -1863,19 +1872,29 @@ class KairosV2Scheduler:
                 key=lambda node: (int(node.get("start_minutes") or 0), int(node.get("end_minutes") or 0)),
             )
         state.schedule["wished_times"] = wished_record
+        # Slots that have passed (issue 14, D4): late items come back only within
+        # their late window; the rest are "missed", and passed time blocks go.
+        missed_record, set_aside = self._set_aside_missed_slots(
+            state, all_fixed_time_nodes, wished_record, viable_candidates
+        )
+        state.schedule["missed"] = missed_record
         # A routine that is placed as one block already contains its members, and a
         # block with a fixed slot must not also be offered to windows or gap fill.
         # Without this the same habit shows up inside its routine and again on its own.
+        # A missed routine holds its steps the way a finished one does.
+        closed_names = set(self._closed_names_before_now(state.target_date, state.now) or set())
+        closed_names |= {str(row.get("name") or "") for row in missed_record.get("items") or []}
         covered_by_structure = self._identities_covered_by_structure(
             expanded_nodes,
             viable_candidates,
             active_fixed_time_nodes,
-            closed_names=self._closed_names_before_now(state.target_date, state.now),
+            closed_names=closed_names,
         )
-        if covered_by_structure:
+        if covered_by_structure or set_aside:
             viable_candidates = [
                 candidate for candidate in viable_candidates
                 if str(candidate.get("identity") or "").strip() not in covered_by_structure
+                and str(candidate.get("identity") or "").strip() not in set_aside
             ]
             if isinstance(state.schedule.get("reality_filtered_candidates"), dict):
                 state.schedule["reality_filtered_candidates"]["candidates"] = viable_candidates
@@ -4402,6 +4421,8 @@ class KairosV2Scheduler:
             # part of the day, decision D8, day_parts.py): see _place_wished_times.
             "wished_time": (str(node.get("start_time") or "").strip() or None),
             "when": node.get("when"),
+            # How long after its slot a missed item may still come back (issue 14).
+            "late_window": node.get("late_window"),
             # The day it was made: orders open tasks, oldest first (issue 13).
             "created": (str(node.get("created") or "").strip() or None),
             "source": source,
@@ -5742,6 +5763,7 @@ class KairosV2Scheduler:
                 clash = next((label for (b_start, b_end, label) in busy if b_start < end and b_end > int(value)), None)
                 if int(value) < floor:
                     row["why"] = f"{row['wished']} has passed"
+                    row["passed_end_minutes"] = end
                 elif int(value) >= bed:
                     # Beyond where this plan ends (after midnight a night owl's plan
                     # ends at their bedtime), not merely running into it.
@@ -5758,6 +5780,7 @@ class KairosV2Scheduler:
                 low, high = DayParts.window(part, wake=wake, bed=bed)
                 if floor >= high:
                     row["why"] = "it is past bedtime" if part == "before_bed" else f"the {part} has passed"
+                    row["passed_end_minutes"] = int(high)
                 elif low >= bed:
                     # Only time up to bedtime belongs to this plan (found 2026-11-20: after
                     # midnight a night owl's morning lies after their 02:00 bedtime).
@@ -5780,6 +5803,122 @@ class KairosV2Scheduler:
                     row["why"] = "it could not be given a slot"
             record.append(row)
         return kept, record
+
+    def _late_window_minutes(self, state: KairosV2RunState, *values: Any) -> Optional[int]:
+        """
+        How long after its slot a missed item may come back (issue 14, D4): the
+        first `late_window` given (the template block's, then the item's): "1h",
+        "90m", 90, 0 / "never" (never comes back), "always" (no limit: None);
+        else `missed_slot_window_minutes` in scheduling_settings.yml; else 180.
+        """
+        for value in values:
+            if value is None or (isinstance(value, str) and not value.strip()):
+                continue
+            if isinstance(value, bool):
+                return None if value else 0
+            text = str(value).strip().lower()
+            if text in {"never", "none", "no", "off"}:
+                return 0
+            if text in {"always", "all day", "any time", "anytime", "unlimited"}:
+                return None
+            try:
+                from utilities.duration_parser import parse_duration_string
+                return max(0, int(parse_duration_string(value if isinstance(value, (int, float)) else text)))
+            except Exception:
+                continue
+        settings = (state.gathered.get("settings") or {}).get("scheduling_settings") or {}
+        configured = settings.get("missed_slot_window_minutes") if isinstance(settings, dict) else None
+        if configured is not None:
+            try:
+                return max(0, int(configured))
+            except Exception:
+                pass
+        return MISSED_SLOT_DEFAULT_WINDOW_MINUTES
+
+    def _set_aside_missed_slots(
+        self,
+        state: KairosV2RunState,
+        all_fixed_nodes: List[Dict[str, Any]],
+        wished_record: List[Dict[str, Any]],
+        candidates: List[Dict[str, Any]],
+    ) -> Tuple[Dict[str, Any], set]:
+        """
+        A fixed-time item whose slot has passed (issue 14, decision D4).
+
+        Only when planning the rest of today. Slots: the day template's timed
+        blocks that ended before now, and items whose own time or part of the day
+        has passed (`_place_wished_times`, `passed_end_minutes`). For each:
+        - a plain time block (Lunch, Work) is time, not a to-do: it simply goes;
+        - an item within its late window comes back like before (a template
+          block with no length of its own keeps its slot's length);
+        - an item past its window is "missed": not planned, recorded for Home.
+        Something done or skipped today is already out of `candidates`.
+        Returns (the record {"window_minutes", "items"}, identities to remove).
+        """
+        record: Dict[str, Any] = {"window_minutes": self._late_window_minutes(state), "items": []}
+        set_aside: set = set()
+        if not self._remaining_day_mode(state):
+            return record, set_aside
+        floor = self._runtime_floor_minutes(state)
+        by_identity = {str(c.get("identity") or "").strip(): c for c in candidates}
+
+        def judge(candidate, slot_label, slot_end, start_text, end_text, *windows):
+            identity = str(candidate.get("identity") or "").strip()
+            window = self._late_window_minutes(state, *windows, candidate.get("late_window"))
+            if window is None or floor <= slot_end + window:
+                return False
+            set_aside.add(identity)
+            record["items"].append({
+                "name": candidate.get("name"),
+                "type": candidate.get("type"),
+                "identity": identity,
+                "slot": slot_label,
+                "start_time": start_text,
+                "end_time": end_text,
+                "late_until": self._minutes_to_hm(slot_end + window),
+                "window_minutes": window,
+            })
+            return True
+
+        for node in all_fixed_nodes:
+            end = self._surface_end_minutes(node, duration_keys=("duration_minutes", "duration"))
+            start = self._surface_start_minutes(node)
+            if start is None or end is None or end > floor:
+                continue
+            identity = str(node.get("identity") or self._candidate_identity_for_node(node)).strip()
+            candidate = by_identity.get(identity)
+            if candidate is None or identity in set_aside:
+                continue
+            node_type = str(node.get("type") or "").strip().lower()
+            if node_type in TIME_BLOCK_TYPES or str(node.get("category") or "").strip().lower() == "sleep":
+                set_aside.add(identity)
+                continue
+            start_text, end_text = self._minutes_to_hm(int(start)), self._minutes_to_hm(int(end))
+            if not judge(candidate, f"{start_text}-{end_text}", int(end), start_text, end_text, node.get("late_window")):
+                # Coming back: a template block without a length of its own keeps its slot's.
+                if not (self._coerce_minutes(candidate.get("duration")) or 0):
+                    candidate["duration"] = int(end) - int(start)
+
+        for row in wished_record or []:
+            if row.get("placed") or row.get("passed_end_minutes") is None:
+                continue
+            identity = str(row.get("identity") or "").strip()
+            candidate = by_identity.get(identity)
+            if candidate is None or identity in set_aside:
+                continue
+            slot_end = int(row["passed_end_minutes"])
+            wished = str(row.get("wished") or "")
+            if self._parse_hm(wished) is not None:
+                start_text, end_text = wished, self._minutes_to_hm(slot_end)
+                label = f"{start_text}-{end_text}"
+            else:
+                # A part of the day has no clock slot: log it at the end of its part
+                # (Home's Done / Skip runs `did`, which needs times).
+                length = self._coerce_minutes(candidate.get("duration")) or 0
+                start_text, end_text, label = self._minutes_to_hm(max(0, slot_end - length)), self._minutes_to_hm(slot_end), wished
+            if judge(candidate, label, slot_end, start_text, end_text):
+                row["missed"] = True
+        return record, set_aside
 
     def _free_slot(
         self, busy: List[Tuple[int, int, str]], low: int, high: int, length: int, *, latest: bool

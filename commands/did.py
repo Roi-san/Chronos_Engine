@@ -132,6 +132,11 @@ def run(args, properties):
         scheduled_end = _normalize_time_str(scheduled_block.get("end_time") or scheduled_block.get("ideal_end_time"))
         item_type = scheduled_block.get("type")
 
+    # Not on the plan (Home's "Missed today", issue 14): the caller names the type,
+    # so the item's history, points and follow-ups are written as for a planned block.
+    if not item_type and properties.get("type"):
+        item_type = str(properties.get("type")).strip().lower() or None
+
     if not scheduled_start:
         scheduled_start = normalized_start_prop
     if not scheduled_end:

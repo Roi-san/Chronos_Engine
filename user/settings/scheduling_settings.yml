@@ -14,6 +14,13 @@ default_duration_minutes: 30
 # runtime_helper_windows:
 #   minimum_gap_minutes: 1
 
+# How long after its time a missed fixed-time item (a morning routine at 10:30)
+# still comes back when you plan the rest of the day (default 180 minutes).
+# After that it is not planned and Home lists it under "Missed today".
+# An item or template block can set its own: late_window: 1h / 90m / never / always.
+# (docs/scheduling/missed_slots.md)
+# missed_slot_window_minutes: 180
+
 # --- For the archived pre-Kairos scheduler (scheduling_defaults.yml) ---
 # Kairos v2 does not read these.
 # Example overrides:

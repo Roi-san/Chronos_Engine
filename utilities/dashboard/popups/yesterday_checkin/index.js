@@ -322,6 +322,22 @@ function buildPopup(payload, done) {
   document.body.appendChild(overlay);
 }
 
+// Issue 7 (the pilot, 2026-12-07): open by itself only when yesterday's plan
+// still has an item not marked Done or Skip. Time blocks (sleep, meals, work)
+// are time, not to-dos; a row with no entry, or auto-marked "missed", is open.
+// Opened by hand (MANUAL_LAUNCH) it always shows, also to log unplanned things.
+const CLOSED_STATUSES = new Set(['completed', 'done', 'skipped', 'partial']);
+const TIME_BLOCK_TYPES = new Set(['timeblock', 'time_block', 'block', 'anchor', 'buffer', 'break', 'free', 'sleep', 'window']);
+
+function hasOpenItems(payload) {
+  const rows = Array.isArray(payload?.rows) ? payload.rows : [];
+  return rows.some((row) => {
+    if (!row || !row.name) return false;
+    if (TIME_BLOCK_TYPES.has(String(row.type || '').toLowerCase())) return false;
+    return !CLOSED_STATUSES.has(String(row.status || '').toLowerCase());
+  });
+}
+
 async function maybeShow(done) {
   if (!MANUAL_LAUNCH && isSnoozed()) { done?.(); return; }
   let payload = null;
@@ -336,9 +352,8 @@ async function maybeShow(done) {
     const yk = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(y.getDate()).padStart(2, '0')}`;
     payload = { date: yk, rows: [], schedulables: [] };
   }
-  const hasSched = payload.rows.length > 0;
-  const hasChoices = Array.isArray(payload.schedulables) && payload.schedulables.length > 0;
-  if (!MANUAL_LAUNCH && !hasSched && !hasChoices) { done?.(); return; }
+  // Before (the friend's design): it opened whenever there was anything to log.
+  if (!MANUAL_LAUNCH && !hasOpenItems(payload)) { done?.(); return; }
   if (!MANUAL_LAUNCH && isAcknowledged(payload.date)) { done?.(); return; }
   injectStyles();
   buildPopup(payload, done);
@@ -358,4 +373,4 @@ function initYesterdayCheckinPopup() {
 
 initYesterdayCheckinPopup();
 
-export {};
+export { hasOpenItems };

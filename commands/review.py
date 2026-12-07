@@ -362,7 +362,9 @@ def _summary_habits(start: datetime, end: datetime):
             except Exception:
                 continue
         try:
-            top_streaks.append({'name': h.get('name'), 'current_streak': int(h.get('current_streak') or 0)})
+            # 0 once broken (issue 55), not the number stored at the last Done.
+            from modules.scheduler import recurrence as Recurrence
+            top_streaks.append({'name': h.get('name'), 'current_streak': Recurrence.live_streak(h)})
         except Exception:
             pass
     top_streaks.sort(key=lambda x: x.get('current_streak', 0), reverse=True)

@@ -245,7 +245,8 @@ def plan_notes(meta):
     # An item's own time or part of the day is a wish (D7, D8): when it could not
     # be kept, say why. `wished` is "21:00", "the evening", "just before bed".
     for row in meta.get("wished_times") or []:
-        if isinstance(row, dict) and not row.get("placed") and row.get("name"):
+        # A missed one (issue 14) is not planned at all; Home lists it under "Missed today".
+        if isinstance(row, dict) and not row.get("placed") and not row.get("missed") and row.get("name"):
             notes.append(f"{row['name']} was meant for {row.get('wished')}, but {row.get('why')}, so Chronos planned it in free time instead.")
     # Turns skipped for the whole period stay visible until they come back (D9).
     skipped = {}
@@ -272,6 +273,36 @@ def plan_notes(meta):
                          "Both are fixed, so decide which one gives way.")
     notes.extend(not_placed_notes(meta.get("not_placed")))
     return notes
+
+
+def missed_rows(meta, completions=None):
+    """
+    "Missed today" for Home (issue 14, decision D4): items whose slot passed more
+    than their late window ago, so Kairos did not move them to later
+    (`schedule.missed`). Gone once done or skipped today (`completions`: lowercase
+    name -> status). Each row: name, type, start / end (the slot, for `did`; None
+    for a part of the day), and the sentence.
+    """
+    record = meta.get("missed") if isinstance(meta, dict) else None
+    rows = []
+    for row in (record or {}).get("items") or [] if isinstance(record, dict) else []:
+        if not isinstance(row, dict) or not row.get("name"):
+            continue
+        if str(row["name"]).strip().lower() in (completions or {}):
+            continue
+        slot = str(row.get("slot") or "")
+        start, end = row.get("start_time"), row.get("end_time")
+        when = f"Its time ({slot.replace('-', ' – ')})" if ":" in slot else f"Its time ({slot})"
+        window = row.get("window_minutes")
+        late = f"more than {_span(window)} ago" if window else "already"
+        rows.append({
+            "name": str(row["name"]),
+            "type": str(row.get("type") or "").lower(),
+            "start": start,
+            "end": end,
+            "text": f"{when} passed {late}, so Chronos did not move it to later. Done if you did it anyway, Skip if not.",
+        })
+    return rows
 
 
 def _span(minutes):
@@ -379,7 +410,7 @@ def _today():
     """Today's generated schedule, flattened, with what has been done so far."""
     date_str = datetime.now().strftime("%Y-%m-%d")
     out = {
-        "date": date_str, "exists": False, "blocks": [], "completions": {},
+        "date": date_str, "exists": False, "blocks": [], "completions": {}, "missed": [],
         "status_effects": status_effects(None), "length_notes": length_notes(None),
     }
     closed_entries = []
@@ -434,6 +465,7 @@ def _today():
     out["day_template"] = day_template_line(meta)
     out["plan_notes"] = plan_notes(meta)
     out["turn_periods"] = turn_periods(meta)
+    out["missed"] = missed_rows(meta, out["completions"])
 
     def walk(items, depth, group=""):
         for item in items or []:

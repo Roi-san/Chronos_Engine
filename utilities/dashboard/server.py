@@ -8118,7 +8118,12 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                             category = g('category')
                             priority = g('priority')
                             polarity = str(g('polarity', 'polarity') or 'good').lower()
-                            curr = int(g('current_streak', 'current_streak') or 0)
+                            # 0 once broken (issue 55), not the number stored at the last Done.
+                            try:
+                                from modules.scheduler import recurrence as _Recurrence  # type: ignore
+                                curr = _Recurrence.live_streak(d)
+                            except Exception:
+                                curr = int(g('current_streak', 'current_streak') or 0)
                             longest = int(g('longest_streak', 'longest_streak') or 0)
                             clean_curr = int(g('clean_current_streak', 'clean_current_streak') or 0)
                             clean_long = int(g('clean_longest_streak', 'clean_longest_streak') or 0)
@@ -9616,6 +9621,14 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             return
         if parsed.path == "/api/yesterday/checkin":
             try:
+                # An import anywhere in do_GET makes that name local to the whole
+                # method: `import re` and `from modules.scheduler import
+                # get_flattened_schedule` in other branches. Here `_hm` raised "cannot
+                # access free variable 're'" whenever yesterday had a plan, and the
+                # flatten below failed silently (an empty list), so the popup never
+                # opened by itself and never listed yesterday's plan (found 2026-12-07).
+                import re
+                from modules.scheduler import get_flattened_schedule
                 from modules.item_manager import list_all_items
                 qs = parse_qs(parsed.query or "")
                 date_raw = str((qs.get("date") or [""])[0] or "").strip()
@@ -12443,7 +12456,10 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 names = payload.get('names') or []
                 if not item_type or not isinstance(names, list) or not names:
                     self._write_yaml(400, {"ok": False, "error": "Missing type or names[]"}); return
-                import zipfile, time
+                # `time` is imported at module level; importing it here made it local to
+                # all of do_POST, so /api/trick's wait loop raised UnboundLocalError
+                # (found 2026-12-07, issue 7's scope scan).
+                import zipfile
                 temp_root = _TEMP_DIR
                 os.makedirs(temp_root, exist_ok=True)
                 ts = time.strftime('%Y%m%d_%H%M%S')

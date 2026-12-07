@@ -12,6 +12,19 @@ from modules.item_manager import (
     generic_handle_delete,
 )
 
+
+def _live_streak(data):
+    """The streak as it stands today, 0 once broken (issue 55, recurrence.live_streak)."""
+    try:
+        from modules.scheduler import recurrence as Recurrence
+        return Recurrence.live_streak(data)
+    except Exception:
+        try:
+            return int((data or {}).get("current_streak") or 0)
+        except Exception:
+            return 0
+
+
 # Define the item type for this module
 ITEM_TYPE = "habit"
 
@@ -86,7 +99,7 @@ def handle_command(command, item_type, item_name, arguments, properties):
             print(f"  Last Incident: {li_out}")
         else:
             print(f"  Polarity: good (do)")
-            print(f"  Current Streak: {habit_data.get('current_streak', 0)}")
+            print(f"  Current Streak: {_live_streak(habit_data)}")
             print(f"  Longest Streak: {habit_data.get('longest_streak', 0)}")
         
         completion_dates = habit_data.get('completion_dates', [])
