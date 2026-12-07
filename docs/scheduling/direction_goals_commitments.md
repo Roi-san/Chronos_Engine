@@ -57,6 +57,8 @@ For a frequency commitment Kairos looks at how many are still to do and how many
 
 The date used is the nearest of the goal's own date and the date of the milestone the item belongs to. Completed, archived, cancelled and on-hold goals push nothing.
 
+**One step at a time** (2026-12-07, decision D12, `docs/scheduling/planning_and_tracking_model.md`): in a milestone's checklist, only the first unfinished task (in the order written; Goal Planning's key steps) is pushed. The task items after it are `waiting_steps`: no goal push, not even through their own `goal:`; they are planned as ordinary open tasks when the day has room. A task that is the next step of another milestone is pushed. Other checklist items (a habit) are unaffected.
+
 ## Points
 
 `bonus = 60 x goal level x (Goal Alignment rank / 5) + 90 x commitment level x (Commitment Pressure rank / 5)`

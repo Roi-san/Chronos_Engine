@@ -37,9 +37,10 @@ Kairos considers two sources of work:
    - its `frequency` puts it on the day (see [Recurrence](#recurrence));
    - it has a `due_date`;
    - it has a `deadline`;
-   - a goal it serves is active, or a commitment that counts it is unmet (see [Goals and commitments](#goals-and-commitments)).
+   - a goal it serves is active, or a commitment that counts it is unmet (see [Goals and commitments](#goals-and-commitments));
+   - (since 2026-12-07, issue 13) it is an **open task**: a task with no `frequency` that is not finished, paused or archived. It has no push of its own and comes after everything above, in free time and in windows: highest `priority` first, then the oldest `created` first.
 
-   An item with none of these never reaches the plan, even if a window's tag filter would match it.
+   Any other item (a habit with no frequency that no goal or commitment asks for, a routine with no frequency) never reaches the plan, even if a window's tag filter would match it. Until 2026-12-07 this was true of undated tasks too, and `task_defaults.yml` gave every new task a due date of tomorrow to hide it; that default is gone.
 
 Library items are always skipped when they are bad habits (`polarity: bad`), anchors (`reschedule: never`; issue 47), sleep blocks (since 2026-11-19 only a *block* marked as sleep, never a habit or routine), windows, or `free`/`buffer` blocks.
 
@@ -202,6 +203,9 @@ Order of relief:
 
 Full detail and the numbers: `docs/scheduling/direction_goals_commitments.md`.
 
+- `milestone` (string, on a task; since 2026-12-07, D10): the milestone a Goal Planning key step belongs to. Informational: the milestone's checklist (`criteria.checklist.items`) is what counts it.
+- On a milestone (since 2026-12-07, D10): `metric` is the success signal as a note (Goal Planning wrote it into `criteria` before, where nothing could count it); `criteria: {checklist: {items: [{type: task, name: ...}], require: all}}` is written by Goal Planning from the ticked key steps; `key_step_tasks_off` (in the goal's own milestone list) remembers unticked steps. **One step at a time** (D12): only the first unfinished task of the checklist gets the goal's push; the later ones are planned as open tasks when the day has room.
+- **A finished routine counts its steps** (since 2026-12-07, D11, `utilities/routine_steps.py`): Done on a routine writes a completion-log entry with `via: <routine>` for each step and the step's history; a step done on its own that day is not counted again; Skip on the routine skips its steps for that day.
 - `goal` (string, on a task or habit): The goal this item serves. Also read: a goal's `supporting_habits`, a milestone's `criteria` / `links`, and a task's `project` when that project has a `goal`.
 - On a goal: `target_date`, `priority`, `status` (completed, archived, cancelled and on-hold goals push nothing).
 - On a commitment: `rule: {kind: frequency, times: N, period: day|week|month|quarter|year}` and `targets: [{type: habit, name: ...}]` (quarter and year since 2026-11-19; periods come from the shared helper `modules/scheduler/periods.py`). "Never" commitments are not scheduled.

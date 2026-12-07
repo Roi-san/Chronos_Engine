@@ -83,7 +83,7 @@ Written after phase 1, at the pilot's request; kept up to date in `docs/NEXT_SES
 
 1. **Unknown breakpoints** (phase 2): parts of the daily loop nobody has walked to the end, and a dashboard that reports a failed command as done (#23).
 2. **Appointments do not block time** (#17).
-3. **Free time** (D3): light days are packed from now; tasks without a date are never planned (#13).
+3. **Free time** (D3): light days are packed from now; tasks without a date are never planned (#13). (2026-12-07: #13 fixed: an open task is planned in free time after everything with a reason; how light days are laid out is still D3.)
 4. **Completions are recorded in four ways** (#24, #4, #28, #30): fix once, before building on history.
 5. **What "today" is for a night owl** (#9), now one function in `modules/scheduler/periods.py`.
 6. **Routines as one block, no breaks in long blocks** (#15, #18).
@@ -119,8 +119,8 @@ Why this order: phase 1 fixes things that are wrong today and that everything el
 | D5 | What is sleep (#38, #43)? | A fixed block on the day template only (marked by Life Setup or Sleep Settings), with or without a name fallback for unmarked old templates | `docs/scheduling/planning_and_tracking_model.md`, proposal A. Recommended: marks only, name fallback for anchored timeblocks with a note. **Decided 2026-11-19: as recommended** ("go with your gut"); built the same night. |
 | D6 | Choosing today's day template (#16, #40) | (a) does your status still lighten single items when you pick? (b) today only, or until changed? | Proposal B. Recommended: (a) yes, (b) today only. **Decided 2026-11-19: yes, yes.** No picker for now ("maybe in the future a drop-down"); the weekday tie-break and the explained choice are built. |
 | D7, D8 | An item's own time (#42) | A wish that moves when the slot is taken, or a fixed appointment; is "before bed" a part of the day | Proposal C. Recommended: a wish; yes. **D7 decided 2026-11-19: a wish; appointments are locked in place** (#17, #47). Kairos part built. **D8 decided 2026-11-19: yes** ("the most intuitive answer"); parts of the day and the form fields built 2026-11-20. |
-| D9, D11 | Skips and routines (step 3) | "Skip this turn" for weekly and longer items; do a routine's steps count when the routine is done | Proposal D. Recommended: yes and yes. **D9 decided 2026-11-19: yes, built 2026-11-20.** D11 open. |
-| D10 | Goal Planning's key steps (#41b) | Become tasks linked to the goal automatically, or stay text | Proposal E. Recommended: tasks, a checkbox per step, on by default. **Open.** |
+| D9, D11 | Skips and routines (step 3) | "Skip this turn" for weekly and longer items; do a routine's steps count when the routine is done | Proposal D. Recommended: yes and yes. **D9 decided 2026-11-19: yes, built 2026-11-20.** **D11 decided 2026-12-07: yes; built the same night (`ea75403`).** |
+| D10 | Goal Planning's key steps (#41b) | Become tasks linked to the goal automatically, or stay text | Proposal E. Recommended: tasks, a checkbox per step, on by default. **Decided 2026-12-07: yes; built the same night (`ea75403`).** D12, the same night: a goal's key steps one at a time (the next step pushed, the others wait as open tasks), decided and built. |
 
 ## Log
 
@@ -131,3 +131,4 @@ Why this order: phase 1 fixes things that are wrong today and that everything el
 - 2026-11-19, late evening: after the new-user evaluation and the routines / templates / goals / commitments check, the pilot asked to think through the system as a whole. `docs/scheduling/planning_and_tracking_model.md` maps what the user sets against what Kairos reads, proposes five changes (A to E) and needs decisions D5 to D11. Onboarding (#32, `feec244`) and milestone progress (#41 c, d, `19353dc`) fixed the same evening.
 - 2026-11-19, ~23:25: D5, D6, D7 decided by the pilot and built (`5566407`); issue 21 fixed (the timer test's clock), the 13 old test rows removed from the pilot's mirror (#45). Found: #46 (Sleep Settings sleep blocks were not sleep), #47 (fixed library items never planned), #48. Full suite 536 passed, 0 failed.
 - 2026-11-20, after midnight: D8 and D9 built (`a5c0f63`); full suite 563 passed, 0 failed.
+- 2026-12-07: D10 and D11 decided by the pilot (both as recommended) and built, with #13 (open tasks are planned without a date or goal; the made-up "due tomorrow" default removed); full suite 605 passed, 0 failed. Committed as `ea75403`. Found: #51, #52 (fixed), #53. D12 (one step at a time, not strictly one a day) decided and built the same night; suite 609 passed, 0 failed.

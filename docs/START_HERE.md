@@ -2,7 +2,7 @@
 
 For anyone, a person or a new AI session, picking up work on this repository. Ten minutes here saves hours.
 **Coming back to continue the work? Read `docs/NEXT_SESSION.md` first**: where things stand, what to do next in what order, and the biggest obstacles to smooth scheduling.
-Last updated: 2026-11-19, late evening (update this line, and "Where things stand", every work session).
+Last updated: 2026-12-07 (update this line, and "Where things stand", every work session).
 
 ## What Chronos is
 
@@ -58,6 +58,8 @@ Two old pages, `docs/scheduling/scheduling_algorithm_overview.md` and `schedulin
 | `modules/scheduler/periods.py` | **The one shared helper for days and periods** (since 2026-11-19): what day it is, where a day / week / month / quarter / year starts and ends, and on which days something was done (item history, the daily completion logs, lighter versions). Commitments and recurring items both use it. Anything new that needs "today" or "this week" should too. |
 | `modules/scheduler/sleep_blocks.py` | **What counts as sleep** (since 2026-11-19, D5): only a day-template block marked as sleep; names never decide except on a day with no marked block. Kairos and the sleep gate use it. |
 | `modules/scheduler/day_parts.py` | **Parts of the day** (since 2026-11-20, D8): what `when: morning / afternoon / evening / before bed` means, from waking up to bedtime. Kairos's `_place_wished_times` uses it. |
+| `utilities/routine_steps.py` | **A finished routine counts its steps** (since 2026-12-07, D11): what a routine's steps are, and recording them (log entries with `via`, the steps' own history) when the routine is done or skipped. Every completion path calls it (`mark`, `complete`, `did`, the timer); `record_history` is also `mark`'s history code. |
+| `modules/milestone/key_steps.py` | **Goal Planning's key steps become tasks** (since 2026-12-07, D10) and the milestone's checklist; behind `/api/milestone/key_steps`. |
 | `modules/scheduler/recurrence.py` | Recurring items (D2): what `frequency` means, each weekly to yearly item's turn (a picked `day:` or spread over the period), and whether it is on today's plan. `docs/scheduling/recurrence_design.md`. |
 | `modules/scheduler/runtime.py` | The day file format and the timer's plan (`build_schedule_plan`). |
 | `modules/scheduler/v1.py` | Template helpers Kairos uses, and the schedule-file editors behind `trim`, `cut`, `shift`, `mark` and friends. |
@@ -137,3 +139,4 @@ Scoring: `_urgency_bonus` adds due date, deadline, goal, commitment and recurrin
 - Gotchas added on 2026-11-19: the dashboard reports a console command as done whenever it exits normally, even after an error (issue 23), so check the result on disk; Playwright for the browser checks is installed in an old scratchpad (`.../cb8fab29-.../scratchpad/pw/node_modules`; reinstall `playwright-core@1.48.2` if Temp was cleared).
 - 2026-11-19, late evening, on **`usable-chronos`** (`feec244`, `19353dc`, `4ee70d3`, `5566407`, pushed): decisions D5 (sleep by marks, not names), D6 (template choice explained, weekday tie-break) and D7 (an item's own time is a wish) built; onboarding fixed (#32); milestone progress (#41 c, d); issue 21 fixed. **Full suite: 536 passed, 0 failed, at any hour** (the 22:30-midnight failures are gone). Tests can no longer write into the pilot's item mirror (`tests/conftest.py`), but still run them only in a throwaway export. Next: `docs/NEXT_SESSION.md`.
 - 2026-11-20 ~00:10 (`a5c0f63`, pushed): D8 (parts of the day; When and How often in Home's capture box and the Routine Builder) and D9 ("Skip this week") built. **Full suite: 563 passed, 0 failed.** Next: `docs/NEXT_SESSION.md`.
+- 2026-12-07 ~01:50 (`ea75403`, pushed): D10 (Goal Planning's key steps become tasks), D11 (a finished routine counts its steps), issue 13 (a task needs no date or goal to be planned) and D12 (a goal's steps one at a time) built. **Full suite: 609 passed, 0 failed.** Playwright for the browser checks is now in this session's scratchpad (`.../c66229cb-.../scratchpad/pw/node_modules`, `playwright-core@1.47.2`); reinstall if Temp was cleared. Next: `docs/NEXT_SESSION.md`.

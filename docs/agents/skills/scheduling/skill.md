@@ -33,7 +33,7 @@ Kairos v2 runs these phases in order (full list: `docs/dev/architecture.md`, sec
 2. Pick the day template: eligible for the weekday, then `prioritize:` preferences, then closest status match, then name.
 3. Place anchors (`reschedule: never`) and hard injections.
 4. Work out the day budget: from now to the next bedtime, or 23:59 when the bedtime is after midnight or there is no sleep block (`docs/scheduling/sleep_after_midnight.md`).
-5. Build candidates: template children, plus library items that recur today, have a due date or deadline, or are pushed by a goal or commitment.
+5. Build candidates: template children, plus library items that recur today, have a due date or deadline, or are pushed by a goal or commitment, plus (since 2026-12-07) every open task, which comes after all of those.
 6. Drop what was completed or skipped today, and scale down to today's status: lighter version, or keep (within grace, urgent, or important enough), or save it for a better day (`docs/scheduling/status_scale_down_design.md`).
 7. Lay out fixed-time slots, fill windows (tag and category filters, by score), fill gaps. Urgent work opens a helper window ("Deadline Window", "Due Window", "Commitment Window", "Goal Window") in the earliest gap it fits.
 8. On overflow: lighter versions, then trims, then cuts, only on items that allow them.
@@ -134,7 +134,7 @@ Symptoms:
 Actions:
 1. Check window filters (only `tags` and `category` count).
 2. Check durations: an item with no usable duration is never placed.
-3. Check that tasks are in scope: a task that is not in the day template needs a due date, a deadline, or a goal or commitment link.
+3. Check that tasks are in scope: since 2026-12-07 every open task is (it fills free time after everything else, so on a full day it may not fit: look at `remaining_structure_placement.overflow_items`). A date, a deadline or a goal link brings it forward.
 4. Check `schedule.status_scale_down` in the schedule file: items may have been saved for a better day.
 5. Re-run.
 
