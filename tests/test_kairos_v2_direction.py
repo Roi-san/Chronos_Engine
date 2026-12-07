@@ -205,10 +205,13 @@ def _candidate(schedule, name):
 
 
 class DirectionInTheSchedule(unittest.TestCase):
-    def test_a_task_with_no_date_is_scheduled_once_it_serves_a_goal(self):
+    def test_a_task_with_no_date_is_pushed_once_it_serves_a_goal(self):
+        # Until 2026-12-07 a task with no date and no goal was never planned (issue
+        # 13); now it is an open task with no push of its own (test_open_tasks.py),
+        # and a goal adds the goal's push.
         task = {"name": "Write launch post", "type": "task", "duration": "45m"}
         without = _run({"tasks/a.yml": task})
-        self.assertNotIn("Write launch post", _placed(without))
+        self.assertEqual(_candidate(without, "Write launch post")["reasons"], ["open_task"])
 
         with_goal = _run({
             "tasks/a.yml": {**task, "goal": "Ship it"},

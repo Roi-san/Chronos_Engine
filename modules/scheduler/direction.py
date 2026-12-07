@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import os
 from datetime import date
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 import yaml
 
@@ -378,9 +378,45 @@ def load_direction(user_dir: str, target_date: date) -> Dict[str, Any]:
             "links": 0,
         }
 
+    # One step at a time (decision D12, the pilot 2026-12-07). In a milestone's
+    # checklist only the first unfinished task, in the order written, gets the
+    # goal's push. The tasks after it are not hidden: they wait as ordinary open
+    # tasks (issue 13), so on a day with room they are planned too, after
+    # everything else; on a full day only the next step is. Done, paused or
+    # missing tasks are skipped over; other checklist items (a habit) are not steps.
+    milestones = _read_dir(user_dir, "milestones")
+    next_steps: Set[str] = set()
+    waiting_steps: Dict[str, Dict[str, str]] = {}
+    for milestone in milestones:
+        if not _is_active(milestone):
+            continue
+        criteria = milestone.get("criteria") if isinstance(milestone.get("criteria"), dict) else {}
+        checklist = criteria.get("checklist") if isinstance(criteria.get("checklist"), dict) else {}
+        seen_next = False
+        for ref in checklist.get("items") or []:
+            if not isinstance(ref, dict) or _token(ref.get("type")) != "task":
+                continue
+            identity = _identity("task", ref.get("name"))
+            step = library_by_identity.get(identity)
+            if step is None or not _is_active(step):
+                continue
+            if not seen_next:
+                next_steps.add(identity)
+                seen_next = True
+            else:
+                waiting_steps.setdefault(identity, {
+                    "identity": identity,
+                    "name": str(step.get("name") or ref.get("name") or "").strip(),
+                    "milestone": str(milestone.get("name") or "").strip(),
+                })
+    for identity in next_steps:
+        waiting_steps.pop(identity, None)   # the next step of another milestone
+
     def link(identity: str, goal_key: str, via: str, due_override: Optional[date] = None) -> None:
         row = goal_rows.get(goal_key)
         if not identity or row is None or identity not in library_by_identity:
+            return
+        if identity in waiting_steps:
             return
         if not _is_active(library_by_identity[identity]):
             return
@@ -415,7 +451,7 @@ def load_direction(user_dir: str, target_date: date) -> Dict[str, Any]:
         for name in goal.get("supporting_habits") or []:
             link(_identity("habit", name), key, "supporting habit")
 
-    for milestone in _read_dir(user_dir, "milestones"):
+    for milestone in milestones:
         goal_key = _token(milestone.get("goal"))
         if goal_key not in goal_rows or not _is_active(milestone):
             continue
@@ -517,6 +553,8 @@ def load_direction(user_dir: str, target_date: date) -> Dict[str, Any]:
         ],
         "commitments": commitment_rows,
         "recurring": recurring,
+        # Goal steps waiting for the step before them (D12); planned as open tasks.
+        "waiting_steps": sorted(waiting_steps.values(), key=lambda row: (row["milestone"], row["name"])),
     }
 
 

@@ -166,9 +166,12 @@ class TestBuilderShapedDay(unittest.TestCase):
         admin = self.by_name.get("Admin")
         self.assertIsNotNone(admin)
         self.assertEqual(admin.get("start_time"), "10:00")
+        # "Inbox Zero Sweep" is the base fixture's undated task tagged admin. Before
+        # issue 13 was fixed (2026-12-07) an undated task was never considered, even
+        # by a window whose tag filter matched it; now it is, and the window takes it.
         self.assertEqual(
             sorted(child.get("name") for child in admin.get("children") or []),
-            ["Call the bank", "Reply to landlord"],
+            ["Call the bank", "Inbox Zero Sweep", "Reply to landlord"],
         )
 
     def test_routine_member_is_not_scheduled_a_second_time(self):

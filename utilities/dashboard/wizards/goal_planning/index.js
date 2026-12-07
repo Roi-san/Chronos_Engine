@@ -230,6 +230,9 @@ function injectStyles(){
       color: var(--chronos-text-soft);
       font-size: 13px;
     }
+    .key-step-tasks { display: flex; flex-direction: column; gap: 4px; }
+    .key-step-tasks:empty { display: none; }
+    .key-step-tasks .key-step-task { display: flex; flex-direction: row; align-items: center; gap: 8px; font-size: 13px; }
     .metric-list, .milestone-list {
       display: flex;
       flex-direction: column;
@@ -360,6 +363,8 @@ function createMilestone(){
     target_date: '',
     metric: '',
     steps: '',
+    // Key steps whose "Make it a task" box is unticked (D10, 2026-12-07); the rest become tasks.
+    stepTasksOff: [],
     celebrate: '',
     owner: '',
     weight: 1,
@@ -504,7 +509,14 @@ const RESERVED_GOAL_KEYS = new Set([
 const RESERVED_MILESTONE_KEYS = new Set([
   'id', 'name', 'description', 'weight',
   'due_date', 'criteria', 'plan', 'owner', 'celebration',
+  'metric', 'key_step_tasks_off',
 ]);
+
+// Key steps whose "Make it a task" box is unticked, among the steps written now (D10).
+function stepTasksOffFor(mile){
+  const steps = listFromMultiline(mile?.steps || '').map(s => s.toLowerCase());
+  return normalizeNameList((mile?.stepTasksOff || []).filter(s => steps.includes(String(s).toLowerCase())));
+}
 
 function parseCustomPropertyValue(raw){
   const text = String(raw ?? '').trim();
@@ -667,8 +679,13 @@ function buildGoalPayload(state){
         weight: Number(m.weight) || 1,
       };
       if (m.target_date) entry.due_date = m.target_date;
-      if (m.metric?.trim()) entry.criteria = m.metric.trim();
+      // The success signal is a note (`metric`); the milestone measures itself from
+      // its key steps, which become tasks (D10, 2026-12-07). It used to be written
+      // into `criteria`, where nothing could count it (issue 41b).
+      if (m.metric?.trim()) entry.metric = m.metric.trim();
       if (steps.length) entry.plan = steps;
+      const tasksOff = stepTasksOffFor(m);
+      if (tasksOff.length) entry.key_step_tasks_off = tasksOff;
       if (m.owner?.trim()) entry.owner = m.owner.trim();
       if (m.celebrate?.trim()) entry.celebration = m.celebrate.trim();
       const custom = parseCustomPropertiesBlock(m.customProperties || '', RESERVED_MILESTONE_KEYS);
@@ -1042,8 +1059,12 @@ function renderMilestonesStep(container, state){
       </div>
       <div class="form-grid">
         <label>Definition of done<textarea data-milestone-field="summary" placeholder="What does success look like?">${escapeHtml(mile.summary)}</textarea></label>
-        <label>Success signal / metric<input type="text" data-milestone-field="metric" value="${escapeAttr(mile.metric)}" placeholder="e.g., 25 engaged testers" /></label>
-        <label>Key steps (one per line)<textarea data-milestone-field="steps">${escapeHtml(mile.steps)}</textarea></label>
+        <label>Success signal (a note)<input type="text" data-milestone-field="metric" value="${escapeAttr(mile.metric)}" placeholder="e.g., 25 engaged testers" /></label>
+        <label>Key steps (one per line)
+          <span class="hint">Each ticked step becomes a task linked to this goal, and the milestone moves as you finish them.</span>
+          <textarea data-milestone-field="steps">${escapeHtml(mile.steps)}</textarea>
+        </label>
+        <div class="key-step-tasks" data-step-tasks></div>
         <label>Celebration note<input type="text" data-milestone-field="celebrate" value="${escapeAttr(mile.celebrate)}" placeholder="Team lunch" /></label>
         <label>Custom properties
           <span class="hint">Optional. One per line using <code>key: value</code>.</span>
@@ -1052,6 +1073,7 @@ function renderMilestonesStep(container, state){
       </div>
     `;
     listEl.appendChild(card);
+    renderStepTaskBoxes(card, mile);
     const removeBtn = card.querySelector('.remove');
     removeBtn.addEventListener('click', ()=>{
       if (state.milestones.length === 1) return;
@@ -1066,6 +1088,7 @@ function renderMilestonesStep(container, state){
         if (!target) return;
         target[field] = val;
         if (field === 'name') card.querySelector('strong').textContent = val || `Milestone ${idx + 1}`;
+        if (field === 'steps') renderStepTaskBoxes(card, target);
         updateValidationHint();
         if (state.step === STEP_DEFS.length - 1) renderStepContent();
       };
@@ -1075,6 +1098,28 @@ function renderMilestonesStep(container, state){
   container.querySelector('[data-add-milestone]')?.addEventListener('click', ()=>{
     state.milestones.push(createMilestone());
     renderStepContent();
+  });
+}
+
+// One "Make it a task" box per key step (D10, 2026-12-07), ticked by default.
+// Only this list is redrawn while typing, so the textarea keeps its focus.
+function renderStepTaskBoxes(card, mile){
+  const host = card?.querySelector('[data-step-tasks]');
+  if (!host) return;
+  const steps = listFromMultiline(mile.steps || '');
+  if (!steps.length) { host.innerHTML = ''; return; }
+  const off = new Set((mile.stepTasksOff || []).map(s => String(s).toLowerCase()));
+  host.innerHTML = `<div class="hint">Make it a task:</div>` + steps.map((step, i) => `
+    <label class="key-step-task"><input type="checkbox" data-step-task="${i}" ${off.has(step.toLowerCase()) ? '' : 'checked'} />
+      <span>${escapeHtml(step)}</span></label>`).join('');
+  host.querySelectorAll('[data-step-task]').forEach((box) => {
+    box.addEventListener('change', (ev) => {
+      const step = steps[Number(ev.target.dataset.stepTask)];
+      if (!step) return;
+      const rest = (mile.stepTasksOff || []).filter(s => String(s).toLowerCase() !== step.toLowerCase());
+      mile.stepTasksOff = ev.target.checked ? rest : rest.concat([step]);
+      updateValidationHint();
+    });
   });
 }
 
@@ -1246,12 +1291,18 @@ async function saveGoal(){
   try {
     await apiRequest('/api/item', { method: 'POST', body: payload });
     await syncHabitGoalLinks(payload, wizardState.originalLinks.habits || []);
+    wizardState.keyStepReport = { created: [], linked: [] };
     await syncMilestoneGoalLinks(payload, wizardState.originalLinks.milestones || [], wizardState);
     wizardState.originalLinks.habits = normalizeNameList((payload.supporting_habits || []).concat(payload.hindering_habits || []));
     wizardState.originalLinks.milestones = normalizeNameList(payload.linked_milestones || []);
-    setStatus(wizardState.mode === 'edit'
+    const made = wizardState.keyStepReport.created.length;
+    const tied = wizardState.keyStepReport.linked.length;
+    const taskNote = (made || tied)
+      ? ` Key steps: ${made} new task${made === 1 ? '' : 's'}${tied ? `, ${tied} existing task${tied === 1 ? '' : 's'} linked` : ''}.`
+      : '';
+    setStatus((wizardState.mode === 'edit'
       ? 'Goal updated successfully, with habit and milestone links synced.'
-      : 'Goal created successfully, with habit and milestone links synced.', 'success');
+      : 'Goal created successfully, with habit and milestone links synced.') + taskNote, 'success');
     wizardState.busy = false;
     updateValidationHint();
     contextRef?.bus?.emit?.('wizard:goal:created', { name: payload.name });
@@ -1369,11 +1420,13 @@ async function syncMilestoneGoalLinks(goalPayload, previousMilestoneLinks = [], 
     if (authored) {
       if (String(authored.summary || '').trim()) payload.description = String(authored.summary).trim();
       if (authored.target_date) payload.due_date = authored.target_date;
-      if (String(authored.metric || '').trim()) payload.criteria = String(authored.metric).trim();
+      // A note, not `criteria` (D10): the key steps below measure the milestone.
+      if (String(authored.metric || '').trim()) payload.metric = String(authored.metric).trim();
       if (authored.owner) payload.owner = authored.owner;
       payload.weight = Number(authored.weight) || 1;
       const steps = listFromMultiline(authored.steps || '');
       if (steps.length) payload.plan = steps;
+      payload.key_step_tasks_off = stepTasksOffFor(authored);
       if (String(authored.celebrate || '').trim()) payload.celebration = String(authored.celebrate).trim();
       const custom = parseCustomPropertiesBlock(authored.customProperties || '', RESERVED_MILESTONE_KEYS);
       Object.entries(custom.props).forEach(([key, value]) => {
@@ -1381,6 +1434,20 @@ async function syncMilestoneGoalLinks(goalPayload, previousMilestoneLinks = [], 
       });
     }
     await apiRequest('/api/item', { method: 'POST', body: payload });
+    if (authored) {
+      // Ticked key steps become tasks and the milestone's checklist (D10,
+      // modules/milestone/key_steps.py). Also run with no steps: it moves an old
+      // text measure out of `criteria` and drops step tasks that were unticked.
+      const steps = listFromMultiline(authored.steps || '');
+      const result = await apiRequest('/api/milestone/key_steps', { method: 'POST', body: {
+        milestone: msName, goal: goalName, steps, skip: stepTasksOffFor(authored),
+      } });
+      if (state) {
+        state.keyStepReport = state.keyStepReport || { created: [], linked: [] };
+        state.keyStepReport.created.push(...(result?.created || []));
+        state.keyStepReport.linked.push(...(result?.linked || []));
+      }
+    }
   }
 
   const removed = prevNames.filter(name => !desiredNames.some(x => x.toLowerCase() === name.toLowerCase()));
@@ -1563,6 +1630,24 @@ async function loadGoalForEdit(goalName){
   wizardState.goal.celebrate = String(goal.celebration || goal.celebrate || '');
   wizardState.goal.tags = Array.isArray(goal.tags) ? goal.tags.join(', ') : String(goal.tags || '');
   wizardState.goal.customProperties = customPropertiesFromGoal(goal);
+  // The goal's success metrics come back too (2026-12-07). Before, editing started
+  // with an empty metric, so step 2 refused to go on until they were typed again.
+  const savedMetrics = Array.isArray(goal.success_metrics) ? goal.success_metrics.filter(m => m && typeof m === 'object') : [];
+  if (savedMetrics.length) {
+    const knownCadences = new Set(CADENCE_OPTIONS.map(x => x.value).filter(v => v !== 'custom'));
+    wizardState.metrics = savedMetrics.map(m => {
+      const cadence = String(m.cadence || '').trim();
+      return {
+        ...createMetric(),
+        label: String(m.label || ''),
+        target: String(m.target || ''),
+        cadence: knownCadences.has(cadence) ? cadence : (cadence ? 'custom' : 'weekly'),
+        cadenceCustom: knownCadences.has(cadence) ? '' : cadence,
+        leading: m.leading !== false,
+        notes: String(m.notes || ''),
+      };
+    });
+  }
   const duration = String(goal.duration || '90d').trim();
   const knownHorizons = new Set(HORIZON_PRESETS.map(x => x.value));
   if (knownHorizons.has(duration)) {
@@ -1598,8 +1683,10 @@ async function loadGoalForEdit(goalName){
       name: String(m?.name || ''),
       summary: String(m?.description || ''),
       target_date: String(m?.due_date || ''),
-      metric: String(m?.criteria || ''),
+      // `metric` since D10 (2026-12-07); older goals kept the text in `criteria`.
+      metric: String(m?.metric || (typeof m?.criteria === 'string' ? m.criteria : '') || ''),
       steps: Array.isArray(m?.plan) ? m.plan.join('\n') : '',
+      stepTasksOff: Array.isArray(m?.key_step_tasks_off) ? m.key_step_tasks_off.map(String) : [],
       celebrate: String(m?.celebration || ''),
       owner: String(m?.owner || ''),
       weight: Number(m?.weight) || 1,

@@ -78,6 +78,10 @@ def _result(children, files, now, settings=None):
             os.remove(os.path.join(days_dir, name))
         # The base fixture's daily "Stretch Break" would join every plan; keep plans exact.
         os.remove(os.path.join(user_dir, "habits", "stretch_break.yml"))
+        # Its two undated tasks too: since issue 13 (2026-12-07) an open task is
+        # planned in free time even without a date or a goal.
+        os.remove(os.path.join(user_dir, "tasks", "deep_work_sprint.yml"))
+        os.remove(os.path.join(user_dir, "tasks", "inbox_zero_sweep.yml"))
         _write(os.path.join(days_dir, "day.yml"), {"name": "Day", "type": "day", "children": [SLEEP, *children]})
         _seed(user_dir, {**(settings or {}), **files})
         return KairosV2Scheduler({"now": now, "start_from_now": True}).generate_schedule(now.date())

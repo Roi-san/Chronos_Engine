@@ -672,6 +672,14 @@ def _record_schedule_completion(block, status: str = "completed"):
     except Exception:
         return
 
+    # A finished routine counts its steps (D11, utilities/routine_steps.py).
+    try:
+        from utilities import routine_steps as RoutineSteps
+        RoutineSteps.record_routine_steps(
+            block.get("type") or block.get("item_type"), name, status, schedule_date, routine_start=scheduled_start)
+    except Exception:
+        pass
+
     if status == "completed":
         try:
             item_type = block.get("type") or block.get("item_type")

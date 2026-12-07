@@ -15,6 +15,7 @@ from modules.scheduler import get_flattened_schedule, build_block_key, schedule_
 from commands.today import load_completion_payload
 from modules import quality_utils
 from utilities.completion_effects import run_completion_effects
+from utilities import routine_steps as RoutineSteps
 
 
 def _normalize_time_str(value):
@@ -96,6 +97,18 @@ def run(args, properties):
         return
 
     count_as_completion = True
+
+    # A finished routine counts its steps (D11, utilities/routine_steps.py),
+    # before the completion effects below, so commitments and milestones see them.
+    if RoutineSteps.is_routine_type(item_type):
+        try:
+            step_names = RoutineSteps.record_routine_steps(
+                item_type, item_name, "completed", datetime.now().strftime('%Y-%m-%d'))
+            line = RoutineSteps.describe(step_names, "completed")
+            if line:
+                print(line)
+        except Exception as exc:
+            print(f"Warning: could not count the steps of '{item_name}': {exc}")
 
     # If this is a trackable type (excluding habit which has its own module handling),
     # update tracking directly; otherwise, dispatch to module.

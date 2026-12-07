@@ -5,6 +5,7 @@ from datetime import datetime
 from modules.scheduler import get_flattened_schedule, build_block_key, schedule_path_for_date, load_schedule_payload_for_date
 from commands.today import load_completion_payload
 from modules import quality_utils
+from utilities import routine_steps as RoutineSteps
 try:
     from utilities import points as Points
 except Exception:
@@ -176,6 +177,18 @@ def run(args, properties):
 
     with open(completion_path, "w") as fh:
         yaml.dump(completion_data, fh, default_flow_style=False)
+
+    # A finished or skipped routine counts its steps (D11, utilities/routine_steps.py);
+    # also for the Yesterday check-in, which logs through this command.
+    if RoutineSteps.is_routine_type(item_type):
+        try:
+            line = RoutineSteps.describe(
+                RoutineSteps.record_routine_steps(item_type, block_name, status, target_date, routine_start=scheduled_start),
+                status)
+            if line:
+                print(line)
+        except Exception as exc:
+            print(f"Warning: could not count the steps of '{block_name}': {exc}")
 
     if Points and status in {"completed", "partial"} and item_type:
         try:

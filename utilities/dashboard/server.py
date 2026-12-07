@@ -11652,6 +11652,25 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             except Exception as e:
                 self._write_json(500, {"ok": False, "error": f"Milestone update failed: {e}"})
             return
+        if parsed.path == "/api/milestone/key_steps":
+            # Goal Planning: a milestone's ticked key steps become tasks and its
+            # checklist (decision D10, modules/milestone/key_steps.py).
+            try:
+                if not isinstance(payload, dict):
+                    self._write_json(400, {"ok": False, "error": "Payload must be a map"}); return
+                milestone = str(payload.get('milestone') or '').strip()
+                if not milestone:
+                    self._write_json(400, {"ok": False, "error": "Missing milestone name"}); return
+                steps = payload.get('steps') if isinstance(payload.get('steps'), list) else []
+                skip = payload.get('skip') if isinstance(payload.get('skip'), list) else []
+                from modules.milestone import key_steps as KeySteps  # type: ignore
+                result = KeySteps.sync_key_step_tasks(milestone, str(payload.get('goal') or ''), steps, skip=skip)
+                if result.get('error'):
+                    self._write_json(404, {"ok": False, **result}); return
+                self._write_json(200, {"ok": True, **result})
+            except Exception as e:
+                self._write_json(500, {"ok": False, "error": f"Key steps failed: {e}"})
+            return
         if parsed.path == "/api/file/read":
             try:
                 path = (payload.get('path') or '').strip() if isinstance(payload, dict) else ''

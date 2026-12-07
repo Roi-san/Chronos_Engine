@@ -7,6 +7,22 @@ from modules.scheduler import schedule_path_for_date, build_block_key, extract_s
 from commands.today import load_completion_payload
 from modules import quality_utils
 from utilities.completion_effects import run_completion_effects
+from utilities import routine_steps as RoutineSteps
+
+
+def _count_routine_steps(item_type, item_name, status, date_str, scheduled_start):
+    """A finished (or skipped) routine counts its steps (D11, utilities/routine_steps.py).
+    Runs before the completion effects, so commitments and milestones see the steps."""
+    if not RoutineSteps.is_routine_type(item_type):
+        return
+    try:
+        names = RoutineSteps.record_routine_steps(item_type, item_name, status, date_str, routine_start=scheduled_start)
+    except Exception as exc:
+        print(f"Warning: could not count the steps of '{item_name}': {exc}")
+        return
+    line = RoutineSteps.describe(names, status)
+    if line:
+        print(line)
 
 
 def _normalize_time_str(value):
@@ -210,32 +226,16 @@ def run(args, properties):
         # This is a repeating item, so update the completion file + history
         _log_completion_entry()
 
-        # Prepare to also update the item's own completion history (for repeating items)
-        def _update_repeating_history():
+        # The item's own completion history (completion_dates, streaks): one shared
+        # function since 2026-12-07 (D11), also used for a routine's steps.
+        if new_status == 'completed':
             try:
-                from datetime import datetime, timedelta
-                today = target_date
-                last_completed = item_data.get('last_completed')
-                if new_status == 'completed':
-                    completion_dates = item_data.get('completion_dates', [])
-                    if today not in completion_dates:
-                        completion_dates.append(today)
-                    item_data['completion_dates'] = completion_dates
-                    item_data['last_completed'] = today
-                    yesterday = (datetime.now() - timedelta(days=1)).strftime('%Y-%m-%d')
-                    if last_completed == yesterday:
-                        item_data['current_streak'] = item_data.get('current_streak', 0) + 1
-                    else:
-                        item_data['current_streak'] = 1
-                    if item_data.get('current_streak', 0) > item_data.get('longest_streak', 0):
-                        item_data['longest_streak'] = item_data['current_streak']
-                    write_item_data(item_type, item_name, item_data)
+                RoutineSteps.record_history(item_type, item_name, target_date, include_bad=True)
             except Exception:
                 pass
 
-        _update_repeating_history()
-
         print(f"✅ Marked repeating item '{item_name}' as '{new_status}' for today.")
+        _count_routine_steps(item_type, item_name, new_status, target_date, scheduled_start)
         minutes = _minutes_between(scheduled_start, scheduled_end)
         run_completion_effects(
             item_type,
@@ -255,6 +255,7 @@ def run(args, properties):
             print(f"✅ Marked non-repeating item '{item_name}' as '{new_status}'.")
         else:
             print(f"✅ Marked schedule block '{item_name}' as '{new_status}' for {target_date}.")
+        _count_routine_steps(item_type, item_name, new_status, target_date, scheduled_start)
         minutes = _minutes_between(scheduled_start, scheduled_end)
         run_completion_effects(
             item_type,

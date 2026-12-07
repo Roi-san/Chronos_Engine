@@ -1087,6 +1087,13 @@ class KairosV2Scheduler:
                 finished_one_offs_skipped.append(str(item.get("name") or "").strip())
                 continue
 
+            # An open task needs no other reason (issue 13, the pilot 2026-12-07:
+            # "sometimes it's just a task"). It has no push of its own: it fills the
+            # free time left after everything with a reason to be today
+            # (_is_open_task_only orders it last), highest priority, then oldest first.
+            if not reasons and self._is_open_task(item):
+                reasons.append("open_task")
+
             if not reasons:
                 continue
 
@@ -1158,6 +1165,8 @@ class KairosV2Scheduler:
                 }
                 for identity, signal in sorted(direction_by_identity.items())
             ],
+            # A goal's later key steps wait for the one before (D12): open tasks today.
+            "waiting_steps": direction.get("waiting_steps") or [],
             "error": direction.get("error"),
         }
         state.schedule["candidate_universe"] = {
@@ -2304,7 +2313,13 @@ class KairosV2Scheduler:
                 )
                 scored.append({"candidate": candidate, "score": score})
 
-            scored.sort(key=lambda item: (-item["score"], item["candidate"].get("name", "")))
+            # Open tasks with no other reason go last in a window too (issue 13).
+            scored.sort(key=lambda item: (
+                self._open_task_last_key(item["candidate"])[0],
+                -item["score"],
+                self._open_task_last_key(item["candidate"])[1],
+                item["candidate"].get("name", ""),
+            ))
 
             chosen = []
             used_minutes = 0
@@ -4350,6 +4365,8 @@ class KairosV2Scheduler:
             # part of the day, decision D8, day_parts.py): see _place_wished_times.
             "wished_time": (str(node.get("start_time") or "").strip() or None),
             "when": node.get("when"),
+            # The day it was made: orders open tasks, oldest first (issue 13).
+            "created": (str(node.get("created") or "").strip() or None),
             "source": source,
             "reasons": reasons,
             "source_path": source_path,
@@ -4442,6 +4459,32 @@ class KairosV2Scheduler:
         """
         status = str(node.get("status") or "").strip().lower()
         return status in {"inactive", "archived", "disabled", "paused"}
+
+    def _is_open_task(self, node: Dict[str, Any]) -> bool:
+        """
+        A one-off task still to do: a task with no `frequency` that is not
+        finished, paused or archived (issue 13). A task skipped on Home
+        (`status: skipped`) is still open: skip means "not today".
+        """
+        if str(node.get("type") or "").strip().lower() != "task" or node.get("frequency"):
+            return False
+        return not (self._is_finished_one_off(node) or self._is_inactive_status(node))
+
+    @staticmethod
+    def _is_open_task_only(candidate: Dict[str, Any]) -> bool:
+        """A candidate whose only reason to be planned is being an open task (issue 13)."""
+        return list(candidate.get("reasons") or []) == ["open_task"]
+
+    @classmethod
+    def _open_task_last_key(cls, candidate: Dict[str, Any]) -> Tuple[int, str]:
+        """
+        Sort prefix that puts open tasks with no other reason after everything
+        else, the oldest (`created`) first among equal scores; leaves the order of
+        every other candidate as it was.
+        """
+        if not cls._is_open_task_only(candidate):
+            return (0, "")
+        return (1, str(candidate.get("created") or "9999-99-99"))
 
     def _is_finished_one_off(self, node: Dict[str, Any]) -> bool:
         """
@@ -5300,6 +5343,8 @@ class KairosV2Scheduler:
                     "scaled_down_from": candidate.get("scaled_down_from"),
                     "top_level_parent_name": candidate.get("_top_level_parent_name"),
                     "top_level_parent_type": candidate.get("_top_level_parent_type"),
+                    "reasons": list(candidate.get("reasons") or []),
+                    "created": candidate.get("created"),
                     "placement_score": self._score_preservation_value(
                         candidate=candidate,
                         category_weights=category_weights,
@@ -5311,9 +5356,12 @@ class KairosV2Scheduler:
                 }
             )
 
+        # Open tasks with no other reason go last (issue 13); the rest keep their order.
         sequence.sort(
             key=lambda item: (
+                self._open_task_last_key(item)[0],
                 -float(item.get("placement_score") or 0.0),
+                self._open_task_last_key(item)[1],
                 str(item.get("name") or ""),
             )
         )
