@@ -270,7 +270,7 @@ Every change made on the `home-hub` and `home-hub-fixes` branches, oldest first:
 - **Times corrected at 17:24.** The first docs commit (`d68691f`) used estimates (~17:30, "pushed 17:10"); corrected from the commit log: code 17:20:50, docs 17:23:44, and `247578d` / `39f0d29` at 17:06:48 / 17:07:00.
 - **Docs touched.** Tracker, the design doc (decision note, Build log), `docs/scheduling/sleep_after_midnight.md` (Future: the decision and the plan), `docs/ROADMAP.md` (phase rows, decisions Step 3 and D13, log), `docs/NEXT_SESSION.md`, `docs/START_HERE.md`, `docs/reference/item_properties.md` (streaks, points), this log.
 
-## 2026-12-07 17:58-18:05 · docs only · #9 postponed by the pilot; the path to 8/10 written down
+## 2026-12-07 17:58-18:02 · docs only · #9 postponed by the pilot; the path to 8/10 written down
 
 - **Why.** The pilot: "I think I should postpone that ... I'll just say that my bedtime is midnight. You think this will just work for now? ... describe where you usually describe what is the next step for a new session ... explain what the next steps to bring this to an 8/10 are ... push and commit if you are confident."
 - **Checked (18:00)** on a throwaway export, not the pilot's data: their kind of template with Core Sleep 00:00-08:30, planned at 10:45 and 23:00: plan to 23:59, "before bed" at 23:54-23:59, evening and daytime items as usual; the same at 02:00 for comparison. The pilot changes their own template; I did not touch `user/`.

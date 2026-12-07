@@ -143,4 +143,4 @@ Scoring: `_urgency_bonus` adds due date, deadline, goal, commitment and recurrin
 - 2026-12-07 ~03:15 (`682669e`, pushed): appointments locked in place (#17, #47) and Home says what did not fit (#33, #34). **Full suite: 631 passed, 0 failed.**
 - 2026-12-07 ~03:20 (`247578d`): #51, #53, #24 (step 3, first part). **Full suite: 641 passed, 0 failed.**
 - 2026-12-07 17:20 (`c2607b5`): step 3 finished: points once per item per day (#4), commitments count days unless "times" (#28), streaks count turns (#30), hand-completed milestones (#44), the same follow-ups for every Done path. **Full suite: 660 passed, 0 failed.** #9 decided (the day ends at bedtime), build postponed. Next: `docs/NEXT_SESSION.md`.
-- 2026-12-07 18:05: the pilot postponed #9 (bedtime at midnight for now). **The next steps (path to 8/10) are at the top of `docs/NEXT_SESSION.md`, "Start here".**
+- 2026-12-07 18:02: the pilot postponed #9 (bedtime at midnight for now). **The next steps (path to 8/10) are at the top of `docs/NEXT_SESSION.md`, "Start here".**
