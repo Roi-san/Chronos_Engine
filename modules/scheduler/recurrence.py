@@ -143,7 +143,8 @@ def _turn_before(turn: date, info: Dict[str, Any]) -> date:
     return turn - timedelta(days=1)
 
 
-def next_streak(streak: Any, last_done: Any, done: Any, frequency: Any) -> int:
+def next_streak(streak: Any, last_done: Any, done: Any, frequency: Any, *,
+                skipped_days: Optional[Iterable[Any]] = None, name: Any = None) -> int:
     """
     The streak after a completion on `done`, when the last one was on `last_done`
     with a streak of `streak` (issue 30, 2026-12-07; the D2 design's follow-up).
@@ -153,8 +154,14 @@ def next_streak(streak: Any, last_done: Any, done: Any, frequency: Any) -> int:
     for a weekly one, months for a monthly one, quarters, years, and for
     "monday, thursday" the listed days (done late, on a Friday, it still counts
     for Thursday). Done again in the same turn: the streak stays. The turn right
-    after the last one: one more. Otherwise it starts again at 1. A skipped turn
-    is not a turn done, so it ends a streak, as Skip did for daily habits.
+    after the last one: one more. Otherwise it starts again at 1.
+    Skipped turns are stepped over (issue 63, the pilot 2026-12-07: "the slightly
+    forgiving way"): a turn with a day in `skipped_days` (a Skip logged and not
+    done) neither adds to the streak nor breaks it; a turn with nothing logged
+    still breaks it. Before issue 63 a skipped turn ended a streak.
+    `skipped_days`: the days a Skip is logged for this item; None reads them from
+    the day logs (`skipped_days_for`, which honours `skip_breaks_streak`) when
+    `name` is given; with neither, no day was skipped.
     Every writer of `current_streak` uses this (routine_steps.record_history,
     tracking.mark_complete, the habit module).
     """
@@ -174,10 +181,71 @@ def next_streak(streak: Any, last_done: Any, done: Any, frequency: Any) -> int:
         return max(streak, 1)
     if _turn_before(turn, info) == last_turn:
         return streak + 1
+    if skipped_days is None and name:
+        skipped_days = skipped_days_for(name, last, day)
+    if _only_skips_between(last_turn, turn, info, skipped_days):
+        return streak + 1
     return 1
 
 
-def live_streak(item: Dict[str, Any], today: Any = None) -> int:
+def _only_skips_between(last_turn: date, turn: date, info: Dict[str, Any], skipped_days: Optional[Iterable[Any]]) -> bool:
+    """True when every turn after `last_turn` and before `turn` had a Skip (issue 63)."""
+    skipped_turns = set()
+    for value in skipped_days or ():
+        day = Periods.parse_day(value)
+        if day is not None:
+            skipped_turns.add(_turn_of(day, info))
+    if not skipped_turns:
+        return False
+    step = _turn_before(turn, info)
+    for _ in range(400):   # a bound, never reached by a real history
+        if step == last_turn:
+            return True
+        if step < last_turn or step not in skipped_turns:
+            return False
+        step = _turn_before(step, info)
+    return False
+
+
+def skip_breaks_streak(user_dir: Optional[str] = None) -> bool:
+    """`skip_breaks_streak` in scheduling_settings.yml (issue 63): True brings back
+    the strict way, where a Skip ends a streak. Default False."""
+    if user_dir is None:
+        from modules import item_manager as ItemManager
+        user_dir = ItemManager.USER_DIR
+    path = os.path.join(user_dir, "settings", "scheduling_settings.yml")
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            settings = Periods._load_yaml_text(handle.read()) or {}
+    except Exception:
+        return False
+    value = settings.get("skip_breaks_streak") if isinstance(settings, dict) else None
+    if isinstance(value, str):
+        return value.strip().lower() in ("true", "yes", "on", "1")
+    return bool(value)
+
+
+def skipped_days_for(name: Any, after: Any, before: Any, user_dir: Optional[str] = None) -> List[date]:
+    """
+    The days strictly between `after` and `before` with a Skip logged for `name`
+    in the day logs (`<user_dir>/schedules/completions/`, any `status: skipped`:
+    Home's Skip and "Skip this week", the check-in, "Missed today"); issue 63.
+    Empty when `skip_breaks_streak` is on. Names match without case.
+    """
+    first, last = Periods.parse_day(after), Periods.parse_day(before)
+    key = _token(name)
+    if first is None or last is None or not key or last - first <= timedelta(days=1):
+        return []
+    if user_dir is None:
+        from modules import item_manager as ItemManager
+        user_dir = ItemManager.USER_DIR
+    if skip_breaks_streak(user_dir):
+        return []
+    by_date = Periods.skipped_names_by_date(user_dir, first + timedelta(days=1), last - timedelta(days=1))
+    return sorted(day for day, names in by_date.items() if key in names)
+
+
+def live_streak(item: Dict[str, Any], today: Any = None, *, skipped_days: Optional[Iterable[Any]] = None) -> int:
     """
     The streak as it stands today (issue 55, 2026-12-07): the stored
     `current_streak` while its last done turn is this turn or the one before
@@ -185,6 +253,9 @@ def live_streak(item: Dict[str, Any], today: Any = None) -> int:
     so without this a habit stopped two weeks ago still showed its old streak.
     The last done day is `last_completed`, else the latest `completion_dates`;
     with neither, nothing says the streak broke and the stored number stays.
+    Turns skipped since then are stepped over (issue 63, as in next_streak):
+    `skipped_days`, else read from the day logs by the item's name, only when
+    the plain rule would call it broken.
     Readers: the Habit Tracker (`/api/habits`), the habit's info, reviews,
     trends and achievements.
     """
@@ -211,6 +282,10 @@ def live_streak(item: Dict[str, Any], today: Any = None) -> int:
         info = {"rhythm": "daily"}
     turn, last_turn = _turn_of(day, info), _turn_of(last, info)
     if last_turn >= turn or _turn_before(turn, info) == last_turn:
+        return streak
+    if skipped_days is None:
+        skipped_days = skipped_days_for(item.get("name"), last, day)
+    if _only_skips_between(last_turn, turn, info, skipped_days):
         return streak
     return 0
 

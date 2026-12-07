@@ -117,6 +117,9 @@ MISSED_SLOT_DEFAULT_WINDOW_MINUTES = 180
 # docs/scheduling/gaps_and_breathing_room.md, "Light days (decided)".
 LIGHT_DAY_LAYOUTS = ("packed", "balanced", "spread")
 LIGHT_DAY_DEFAULT_MAX_GAP_MINUTES = 30
+# The shortest a part-of-day item may be cut to so it stays in its part (issue 61,
+# the pilot 2026-12-07); `part_of_day_shortest_minutes` in scheduling_settings.yml.
+PART_OF_DAY_DEFAULT_SHORTEST_MINUTES = 5
 # Template blocks that are time, not a to-do: once passed they simply go.
 TIME_BLOCK_TYPES = {"timeblock", "time_block", "block", "anchor", "buffer", "break", "free", "sleep"}
 # Items without a length (decision D1, docs/scheduling/item_lengths.md). Kairos
@@ -1085,6 +1088,18 @@ class KairosV2Scheduler:
         # current template does not explicitly contain it.
         finished_one_offs_skipped: List[str] = []
         skipped_turns: List[str] = []
+        # A goal's later key steps wait for the step before them (issue 62, the
+        # pilot 2026-12-07; D12 as first built let them fill free time as open
+        # tasks). `goal_later_steps` in scheduling_settings.yml: wait (default) or
+        # free_time (the D12 way). A waiting step with a reason of its own (a due
+        # date, deadline, frequency, commitment) is still planned: urgent stays.
+        later_steps_mode = self._goal_later_steps_mode(state)
+        waiting_step_ids = {
+            str(row.get("identity") or "").strip()
+            for row in direction.get("waiting_steps") or []
+            if isinstance(row, dict)
+        } if later_steps_mode == "wait" else set()
+        held_steps: List[str] = []
         for item in self._iter_schedulable_library_items():
             if self._is_inactive_status(item):
                 continue
@@ -1145,6 +1160,9 @@ class KairosV2Scheduler:
             # free time left after everything with a reason to be today
             # (_is_open_task_only orders it last), highest priority, then oldest first.
             if not reasons and self._is_open_task(item):
+                if item_identity in waiting_step_ids:
+                    held_steps.append(str(item.get("name") or "").strip())
+                    continue
                 reasons.append("open_task")
 
             if not reasons:
@@ -1218,8 +1236,13 @@ class KairosV2Scheduler:
                 }
                 for identity, signal in sorted(direction_by_identity.items())
             ],
-            # A goal's later key steps wait for the one before (D12): open tasks today.
+            # A goal's later key steps wait for the one before (D12, issue 62):
+            # with `later_steps` "wait" (the default) they are not planned unless
+            # they have a reason of their own; with "free_time" they are open tasks.
             "waiting_steps": direction.get("waiting_steps") or [],
+            "later_steps": later_steps_mode,
+            # The waiting steps actually left out today (a step with a due date of its own is not).
+            "held_steps": held_steps,
             "error": direction.get("error"),
         }
         state.schedule["candidate_universe"] = {
@@ -1251,6 +1274,7 @@ class KairosV2Scheduler:
             "manual_adjustment_event_count": len(manual_adjustment_events),
             "finished_one_offs_skipped": finished_one_offs_skipped,
             "skipped_turns": skipped_turns,
+            "goal_steps_waiting": held_steps,
             "assumed_lengths": [
                 f"{row['name']}: {row['minutes']} min ({row['source']})"
                 for row in state.schedule["assumed_lengths"]
@@ -4673,6 +4697,14 @@ class KairosV2Scheduler:
             })
         state.schedule["not_placed"] = {"longest_free_minutes": longest, "items": rows}
 
+    def _goal_later_steps_mode(self, state: KairosV2RunState) -> str:
+        """`goal_later_steps` in scheduling_settings.yml (issue 62): "wait" (the
+        default: only a milestone's next step is planned) or "free_time" (D12 as
+        first built: the later steps are open tasks that fill free time)."""
+        settings = (state.gathered.get("settings") or {}).get("scheduling_settings") or {}
+        value = str((settings.get("goal_later_steps") if isinstance(settings, dict) else "") or "wait").strip().lower()
+        return "free_time" if value.replace(" ", "_") in ("free_time", "open_task", "open_tasks", "fill") else "wait"
+
     def _is_open_task(self, node: Dict[str, Any]) -> bool:
         """
         A one-off task still to do: a task with no `frequency` that is not
@@ -5713,6 +5745,11 @@ class KairosV2Scheduler:
         - a part of the day: `when: morning | afternoon | evening | before bed`
           (day_parts.py); it takes the first free stretch of its part, or for
           "before bed" the last one, ending as close to bedtime as possible.
+          When no free stretch of its part is long enough, it takes the longest
+          one, shortened to fit, if that is at least `part_of_day_shortest_minutes`
+          (issue 61, the pilot 2026-12-07: "if i have only 10 minutes to stretch
+          then so be it"; default 5, 0 = never); the row then has
+          `shortened_from` (its length) and `minutes` (today's).
         Clock times are placed before parts, each in the candidates' current
         order, so the first of two wishes for one time wins. Returns (fixed-time
         nodes for the kept wishes, one record row per item with a wish: name,
@@ -5755,11 +5792,13 @@ class KairosV2Scheduler:
 
         kept: List[Dict[str, Any]] = []
         record: List[Dict[str, Any]] = []
+        shortest = self._part_of_day_shortest_minutes(state)
         for candidate, kind, value in wishes:
             identity = str(candidate.get("identity") or "").strip()
             length = self._coerce_minutes(candidate.get("duration")) or 0
             if length <= 0:
                 continue
+            full_length = length
             row: Dict[str, Any] = {"name": candidate.get("name"), "identity": identity, "placed": False}
             start: Optional[int] = None
             if kind == "unknown":
@@ -5795,6 +5834,17 @@ class KairosV2Scheduler:
                     row["why"] = f"{DayParts.label(part)} is after bedtime ({self._minutes_to_hm(bed)}), where this plan ends"
                 else:
                     start = self._free_slot(busy, max(low, floor), min(high, bed), length, latest=DayParts.latest_first(part))
+                    if start is None and shortest > 0:
+                        # Shorter, but in its part (issue 61): the longest free stretch;
+                        # of two equally long ones, the one its part prefers.
+                        gaps = self._free_gaps(busy, max(low, floor), min(high, bed))
+                        if DayParts.latest_first(part):
+                            gaps = list(reversed(gaps))
+                        best = max(gaps, key=lambda gap: gap[1] - gap[0], default=None)
+                        if best is not None and best[1] - best[0] >= shortest:
+                            start, length = best[0], best[1] - best[0]
+                            row["shortened_from"] = full_length
+                            row["minutes"] = length
                     if start is None:
                         row["why"] = f"there was no free time in {DayParts.label(part)}"
             if start is not None:
@@ -5928,10 +5978,21 @@ class KairosV2Scheduler:
                 row["missed"] = True
         return record, set_aside
 
-    def _free_slot(
-        self, busy: List[Tuple[int, int, str]], low: int, high: int, length: int, *, latest: bool
-    ) -> Optional[int]:
-        """Start of the first (or, with `latest`, the last) free stretch of `length` minutes in [low, high]."""
+    def _part_of_day_shortest_minutes(self, state: KairosV2RunState) -> int:
+        """`part_of_day_shortest_minutes` in scheduling_settings.yml (issue 61): the
+        shortest a part-of-day item may be cut to so it stays in its part. Default 5; 0 = never."""
+        settings = (state.gathered.get("settings") or {}).get("scheduling_settings") or {}
+        value = settings.get("part_of_day_shortest_minutes") if isinstance(settings, dict) else None
+        if value is None:
+            return PART_OF_DAY_DEFAULT_SHORTEST_MINUTES
+        try:
+            return max(0, int(value))
+        except (TypeError, ValueError):
+            return PART_OF_DAY_DEFAULT_SHORTEST_MINUTES
+
+    @staticmethod
+    def _free_gaps(busy: List[Tuple[int, int, str]], low: int, high: int) -> List[Tuple[int, int]]:
+        """The free stretches (start, end) in [low, high], in order."""
         spans = sorted((max(low, s), min(high, e)) for (s, e, _) in busy if s < high and e > low)
         gaps: List[Tuple[int, int]] = []
         cursor = low
@@ -5941,6 +6002,13 @@ class KairosV2Scheduler:
             cursor = max(cursor, end)
         if cursor < high:
             gaps.append((cursor, high))
+        return gaps
+
+    def _free_slot(
+        self, busy: List[Tuple[int, int, str]], low: int, high: int, length: int, *, latest: bool
+    ) -> Optional[int]:
+        """Start of the first (or, with `latest`, the last) free stretch of `length` minutes in [low, high]."""
+        gaps = self._free_gaps(busy, low, high)
         fits = [gap for gap in gaps if gap[1] - gap[0] >= length]
         if not fits:
             return None

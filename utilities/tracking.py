@@ -67,7 +67,8 @@ def mark_complete(item_type: str, item_name: str, minutes: int | None = None, co
         from modules.scheduler import recurrence as Recurrence
         last_completed = data.get("last_completed")
         data["current_streak"] = Recurrence.next_streak(
-            data.get("current_streak", 0), last_completed, today, data.get("frequency"))
+            data.get("current_streak", 0), last_completed, today, data.get("frequency"),
+            name=data.get("name") or item_name)
 
         if data["current_streak"] > int(data.get("longest_streak", 0)):
             data["longest_streak"] = data["current_streak"]

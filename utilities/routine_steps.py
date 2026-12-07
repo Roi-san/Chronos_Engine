@@ -166,7 +166,8 @@ def record_history(item_type: str, name: str, date_str: str, *, include_bad: boo
     # weeks for a weekly habit, the listed days for "monday, thursday"; days as
     # before for a daily one. One rule: recurrence.next_streak.
     from modules.scheduler import recurrence as Recurrence
-    data["current_streak"] = Recurrence.next_streak(data.get("current_streak"), last, date_str, data.get("frequency"))
+    data["current_streak"] = Recurrence.next_streak(
+        data.get("current_streak"), last, date_str, data.get("frequency"), name=data.get("name") or name)
     data["last_completed"] = date_str
     if int(data.get("current_streak") or 0) > int(data.get("longest_streak") or 0):
         data["longest_streak"] = data["current_streak"]

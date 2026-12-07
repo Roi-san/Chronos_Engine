@@ -177,7 +177,8 @@ def handle_command(command, item_type, item_name, arguments, properties):
             # Counted in the habit's own turns (issue 30, 2026-12-07): recurrence.next_streak.
             from modules.scheduler import recurrence as Recurrence
             habit_data['current_streak'] = Recurrence.next_streak(
-                habit_data.get('current_streak', 0), last_completed, today, habit_data.get('frequency'))
+                habit_data.get('current_streak', 0), last_completed, today, habit_data.get('frequency'),
+                name=habit_data.get('name') or item_name)
             if int(habit_data.get('current_streak', 0)) > int(habit_data.get('longest_streak', 0)):
                 habit_data['longest_streak'] = habit_data['current_streak']
 

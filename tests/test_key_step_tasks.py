@@ -222,12 +222,16 @@ TIGHT = {"name": "Tight Day", "type": "day", "children": [
 ROOMY = {"name": "Roomy Day", "type": "day", "children": [{**fixed("Core Sleep", "23:30", "07:30"), "category": "sleep"}]}
 
 
-def plan_with_steps(template=ROOMY, done=()):
+def plan_with_steps(template=ROOMY, done=(), settings=None, extra=None):
     from modules.item_manager import read_item_data, write_item_data
     with Fixture() as f:
         f.sync()
         for name in done:
             write_item_data("task", name, {**read_item_data("task", name), "status": "completed"})
+        for name, fields in (extra or {}).items():
+            write_item_data("task", name, {**read_item_data("task", name), **fields})
+        if settings is not None:
+            _write(os.path.join(f.user, "settings", "scheduling_settings.yml"), settings)
         days = os.path.join(f.user, "days")
         for name in os.listdir(days):
             os.remove(os.path.join(days, name))
@@ -249,32 +253,86 @@ def placed(schedule):
     return [name for _, name in sorted(rows)]
 
 
+FREE_TIME = {"goal_later_steps": "free_time"}
+
+
 class OneStepAtATime(unittest.TestCase):
-    """Decision D12 (the pilot 2026-12-07): "one at a time", but not strictly one
-    a day: the next step gets the goal's push, the later ones wait as ordinary
-    open tasks, so a day with room can still take them."""
+    """Decision D12 as first built (the pilot 2026-12-07): "one at a time", but not
+    strictly one a day: the next step gets the goal's push, the later ones wait as
+    ordinary open tasks, so a day with room can still take them. Since issue 62
+    (the pilot, the same evening) this is the setting `goal_later_steps:
+    free_time`; the default is below (OnlyTheNextStep)."""
 
     def test_only_the_next_step_gets_the_push(self):
-        schedule = plan_with_steps()
+        schedule = plan_with_steps(settings=FREE_TIME)
         r = reasons(schedule)
         self.assertEqual((r["Book the A1 test"], r["Learn 500 words"]), (["open_task"], ["open_task"]))
         self.assertEqual([row["name"] for row in schedule["direction"]["waiting_steps"]],
                          ["Book the A1 test", "Learn 500 words"])
 
     def test_when_it_is_done_the_next_one_gets_it(self):
-        r = reasons(plan_with_steps(done=["Pick a course"]))
+        r = reasons(plan_with_steps(done=["Pick a course"], settings=FREE_TIME))
         self.assertIn("serves_active_goal", r["Book the A1 test"])
         self.assertEqual(r["Learn 500 words"], ["open_task"])
         self.assertNotIn("Pick a course", r)
 
     def test_a_day_with_room_still_takes_the_rest_in_order(self):
-        names = [n for n in placed(plan_with_steps()) if n in STEPS]
+        names = [n for n in placed(plan_with_steps(settings=FREE_TIME)) if n in STEPS]
         self.assertEqual(names[0], "Pick a course")
         self.assertEqual(sorted(names), sorted(STEPS))
 
     def test_a_full_day_takes_the_next_step_in_the_order_written(self):
         # Before D12 every step had the same push, and the alphabetically first won.
-        self.assertEqual([n for n in placed(plan_with_steps(TIGHT)) if n in STEPS], ["Pick a course"])
+        self.assertEqual([n for n in placed(plan_with_steps(TIGHT, settings=FREE_TIME)) if n in STEPS], ["Pick a course"])
+
+
+class OnlyTheNextStep(unittest.TestCase):
+    """Issue 62 (the pilot 2026-12-07: "ill go with your recommendation but make
+    sure you describe that everywhere in case we want to change that"). Found in
+    the lived week: on day 1 all three steps were planned, so "Book the A1 test"
+    came before "Pick a course" was done. Now only a milestone's next step is
+    planned; the later ones wait (listed in `schedule.direction.waiting_steps`
+    and in a note on Home) until the step before is done. A later step with a
+    reason of its own (a due date, a deadline, a frequency, a commitment) is
+    still planned: urgent stays. `goal_later_steps: free_time` in
+    scheduling_settings.yml brings back D12 as first built (OneStepAtATime)."""
+
+    def test_a_day_with_room_plans_only_the_next_step(self):
+        schedule = plan_with_steps()
+        self.assertEqual([n for n in placed(schedule) if n in STEPS], ["Pick a course"])
+        r = reasons(schedule)
+        self.assertNotIn("Book the A1 test", r)
+        self.assertNotIn("Learn 500 words", r)
+        self.assertEqual([row["name"] for row in schedule["direction"]["waiting_steps"]],
+                         ["Book the A1 test", "Learn 500 words"])
+
+    def test_when_it_is_done_the_next_one_is_planned(self):
+        schedule = plan_with_steps(done=["Pick a course"])
+        self.assertEqual([n for n in placed(schedule) if n in STEPS], ["Book the A1 test"])
+        self.assertIn("serves_active_goal", reasons(schedule)["Book the A1 test"])
+
+    def test_a_later_step_with_its_own_due_date_is_planned(self):
+        schedule = plan_with_steps(extra={"Learn 500 words": {"due_date": "2026-04-17"}})
+        self.assertEqual(sorted(n for n in placed(schedule) if n in STEPS), ["Learn 500 words", "Pick a course"])
+        self.assertIn("has_due_date", reasons(schedule)["Learn 500 words"])
+
+    def test_the_shipped_setting_waits(self):
+        import yaml
+        with open(os.path.join(ROOT_DIR, "user", "settings", "scheduling_settings.yml"), encoding="utf-8") as handle:
+            settings = yaml.safe_load(handle) or {}
+        self.assertIn(settings.get("goal_later_steps", "wait"), ("wait",))
+
+    def test_home_says_which_steps_wait(self):
+        from utilities.dashboard import home_api
+        meta = {"direction": {"waiting_steps": [
+            {"name": "Book the A1 test", "milestone": "A1 level"}, {"name": "Learn 500 words", "milestone": "A1 level"}]}}
+        self.assertIn("A1 level: Book the A1 test and Learn 500 words wait until the step before them is done.",
+                      home_api.plan_notes(meta))
+
+    def test_no_note_when_later_steps_fill_free_time(self):
+        from utilities.dashboard import home_api
+        meta = {"direction": {"later_steps": "free_time", "waiting_steps": [{"name": "Book the A1 test", "milestone": "A1 level"}]}}
+        self.assertEqual([n for n in home_api.plan_notes(meta) if "wait" in n], [])
 
 
 if __name__ == "__main__":

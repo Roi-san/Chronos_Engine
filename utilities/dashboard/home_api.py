@@ -26,6 +26,43 @@ LIFE_TYPES = [
     "task", "appointment", "reminder", "alarm", "note",
 ]
 
+# Blocks that are time, not to-dos (issue 59, the pilot 2026-12-07): the same
+# set Kairos uses for a passed slot (kairos_v2.TIME_BLOCK_TYPES, issue 14;
+# tests/test_time_blocks_are_time.py keeps them equal). A past one is not
+# "not marked": nothing was left undone.
+TIME_BLOCK_TYPES = {"timeblock", "time_block", "block", "anchor", "buffer", "break", "free", "sleep"}
+
+
+def is_time_block(block):
+    """A block of the day that is time, not a to-do: its type is in TIME_BLOCK_TYPES, or it is sleep."""
+    if not isinstance(block, dict):
+        return False
+    original = block.get("original_item_data") if isinstance(block.get("original_item_data"), dict) else {}
+    kind = str(block.get("type") or original.get("type") or "").strip().lower()
+    category = str(block.get("category") or original.get("category") or "").strip().lower()
+    return kind in TIME_BLOCK_TYPES or category == "sleep"
+
+
+# Where a block that dropped out of a re-plan may live, to find its type (issue 63:
+# Home's "Did it" on a row skipped earlier today logs it with its history).
+_LIBRARY_TYPES = ("habit", "task", "routine", "subroutine", "microroutine", "appointment", "timeblock")
+
+
+def _library_type(name):
+    """The type of the library item called `name` (the first folder that has it), else ""."""
+    try:
+        from modules.item_manager import get_item_path
+    except Exception:
+        return ""
+    for kind in _LIBRARY_TYPES:
+        try:
+            if os.path.exists(get_item_path(kind, name)):
+                return kind
+        except Exception:
+            continue
+    return ""
+
+
 ITEM_FIELDS = (
     "status", "priority", "category", "duration", "due_date", "deadline",
     "frequency", "tags", "description", "polarity", "chore", "time", "date",
@@ -250,6 +287,10 @@ def plan_notes(meta):
     unplaced = {str(row.get("name")).strip().lower() for row in not_placed.get("items") or []
                 if isinstance(row, dict) and row.get("name")}
     for row in meta.get("wished_times") or []:
+        # Shortened to stay in its part of the day (issue 61, the pilot 2026-12-07).
+        if isinstance(row, dict) and row.get("placed") and row.get("shortened_from") and row.get("name"):
+            notes.append(f"{row['name']} is {row.get('minutes')} min today, not {row['shortened_from']}, so it fits in {row.get('wished')}.")
+            continue
         # A missed one (issue 14) is not planned at all; Home lists it under "Missed today".
         if isinstance(row, dict) and not row.get("placed") and not row.get("missed") and row.get("name"):
             if str(row["name"]).strip().lower() in unplaced:
@@ -265,6 +306,24 @@ def plan_notes(meta):
         names = sorted(names, key=str.lower)
         back = "It is" if len(names) == 1 else "They are"
         notes.append(f"Skipped this {period}: {', '.join(names)}. {back} back next {period}.")
+    # A goal's later key steps wait for the step before them (issue 62, the pilot
+    # 2026-12-07): say which, so nothing seems lost. Not with `goal_later_steps:
+    # free_time` (then they are planned as open tasks).
+    direction = meta.get("direction") if isinstance(meta.get("direction"), dict) else {}
+    if str(direction.get("later_steps") or "wait") != "free_time":
+        held = direction.get("held_steps")
+        held = {str(n).strip().lower() for n in held} if isinstance(held, list) else None
+        by_milestone = {}
+        for row in direction.get("waiting_steps") or []:
+            if not isinstance(row, dict) or not row.get("name"):
+                continue
+            if held is not None and str(row["name"]).strip().lower() not in held:
+                continue
+            by_milestone.setdefault(str(row.get("milestone") or "A goal"), []).append(str(row["name"]))
+        for milestone, names in by_milestone.items():
+            listed = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+            verb, them = ("waits", "it") if len(names) == 1 else ("wait", "them")
+            notes.append(f"{milestone}: {listed} {verb} until the step before {them} is done.")
     for row in meta.get("unreadable_files") or []:
         if isinstance(row, dict) and row.get("file"):
             notes.append(f"Skipped {row['file']}: Chronos could not read it ({row.get('error') or 'unknown error'}). Fix or remove the file.")
@@ -499,6 +558,7 @@ def _today():
                     "end": end,
                     "depth": depth,
                     "anchored": bool(item.get("anchored")) or reschedule == "never",
+                    "time_block": is_time_block(item),
                     "window": bool(item.get("window")),
                     "kind": kind,
                     "container": container,
@@ -521,8 +581,11 @@ def _today():
         if entry["name"].strip().lower() in present or not entry["start"] or not entry["end"]:
             continue
         out["blocks"].append({
-            "name": entry["name"], "type": "", "start": entry["start"], "end": entry["end"],
-            "depth": 0, "anchored": False, "window": False, "kind": "closed",
+            "name": entry["name"],
+            # Its type, for "Did it" on a row skipped earlier (issue 63).
+            "type": _library_type(entry["name"]) if entry["status"] == "skipped" else "",
+            "start": entry["start"], "end": entry["end"],
+            "depth": 0, "anchored": False, "time_block": False, "window": False, "kind": "closed",
             "container": False, "group": "", "status": entry["status"],
         })
     # Stable sort: keeps each window's contents directly under its heading.

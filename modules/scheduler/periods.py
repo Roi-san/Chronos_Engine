@@ -178,6 +178,16 @@ def turn_skips_by_date(user_dir: str, start: date, end: date) -> Dict[date, Set[
     )
 
 
+def skipped_names_by_date(user_dir: str, start: date, end: date) -> Dict[date, Set[str]]:
+    """
+    Names with any Skip logged on each day (`status: skipped`, with or without
+    `skip: period`): Home's Skip and "Skip this week", the Yesterday check-in,
+    "Missed today". Streaks step over these turns (issue 63, 2026-12-07,
+    recurrence.next_streak); nothing else reads them.
+    """
+    return _names_by_date(user_dir, start, end, lambda entry: _token(entry.get("status")) == "skipped")
+
+
 def _names_by_date(user_dir: str, start: date, end: date, keep) -> Dict[date, Set[str]]:
     """The lowercase names of the log entries `keep` accepts, per day from `start` to `end`."""
     out: Dict[date, Set[str]] = {}

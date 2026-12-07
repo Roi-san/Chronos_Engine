@@ -30,6 +30,28 @@ default_duration_minutes: 30
 light_day_layout: balanced
 # light_day_max_gap_minutes: 30
 
+# An item with a part of the day (when: morning / afternoon / evening / before bed)
+# stays in its part when the part has free time but not enough: it is shortened
+# to the longest free stretch, if that is at least this many minutes (issue 61,
+# chosen 2026-12-07: "if i have only 10 minutes to stretch then so be it").
+# Shorter than that: planned in free time elsewhere, as before. 0 = never shorten.
+# (docs/scheduling/missed_slots.md, "A part of the day with too little room")
+# part_of_day_shortest_minutes: 5
+
+# A goal's later key steps (issue 62, chosen 2026-12-07):
+# wait:      only each milestone's next step is planned; the later ones wait
+#            until the step before is done (unless they have a due date or
+#            another reason of their own). Home lists the waiting ones.
+# free_time: the later steps are open tasks that fill free time (D12 as first built).
+# (docs/scheduling/direction_goals_commitments.md, "One step at a time")
+# goal_later_steps: wait
+
+# Streaks (issue 63, chosen 2026-12-07): a Skip neither adds to nor breaks a
+# streak; only a turn with nothing done or skipped breaks it.
+# true: a Skip breaks the streak (the strict way, as before).
+# (docs/scheduling/recurrence_design.md, "Streaks")
+# skip_breaks_streak: false
+
 # --- For the archived pre-Kairos scheduler (scheduling_defaults.yml) ---
 # Kairos v2 does not read these.
 # Example overrides:

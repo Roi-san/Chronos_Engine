@@ -340,6 +340,32 @@ const DAYS = {
     const r = await cli('review', ['weekly']);
     say('[review week]', clean((r.stdout || '') + ' ' + (r.stderr || '')).slice(0, 1200));
   },
+  // Monday again, 10:40 (added for issue 63, 2026-12-07): Skip the first item,
+  // re-plan (it drops out of the plan), then "Did it" on its row in Today.
+  async d8() {
+    const D = '2026-12-21';
+    await page.clock.install({ time: new Date(`${D}T10:40:00`) });
+    writeClock(`${D}T10:40:00`);
+    say('-- clock 2026-12-21 10:40 (Mon)');
+    say(`[open] check-in shown: ${await open()}`);
+    await checkin('Sun', null);
+    await closePopups();
+    await plan();
+    const first = await nowName();
+    await act('skip');
+    await plan('re-plan');
+    const row = card('Today').locator('li', { hasText: first }).first();
+    say(`[today row] ${clean(await row.innerText().catch(() => '(none)'))}`);
+    const didIt = row.locator('button', { hasText: /^Did it$/ });
+    if (await didIt.count()) {
+      await didIt.click();
+      await page.waitForTimeout(3000);
+      say(`[did it] "${first}" -> ${await note()}`);
+    } else say(`[did it] no button on "${first}"`);
+    await open({ wait: 3000 });
+    say(`[today row after] ${clean(await card('Today').locator('li', { hasText: first }).first().innerText().catch(() => '(none)'))}`);
+    disk(D);
+  },
 };
 
 (async () => {

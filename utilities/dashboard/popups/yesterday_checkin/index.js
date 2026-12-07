@@ -129,6 +129,7 @@ function injectStyles() {
       box-shadow: 0 0 0 2px rgba(122, 162, 247, 0.18);
     }
     .ycheck-section-title { margin: 2px 0 0; font-size: 13px; color: var(--chronos-text-muted, #9db0cf); }
+    .ycheck-timeblocks summary { cursor: pointer; margin-bottom: 6px; }
     .ycheck-additional {
       border: 1px solid rgba(255,255,255,0.08);
       border-radius: 10px;
@@ -178,6 +179,18 @@ function optionList(values, selected) {
   return values.map(v => `<option value="${v}" ${String(selected || '').toLowerCase() === v ? 'selected' : ''}>${v}</option>`).join('');
 }
 
+// A time block (work, Lunch, sleep) is time, not a to-do (issue 59, the pilot
+// 2026-12-07): it is not auto-missed and starts as "not logged"; pick a status to
+// log one anyway (exercise that did happen). "" is skipped by the server.
+function timeBlockOptions(selected) {
+  const sel = String(selected || '').toLowerCase();
+  return `<option value="" ${sel ? '' : 'selected'}>not logged</option>` + optionList(STATUS_OPTIONS, sel);
+}
+
+function isTimeBlockRow(r) {
+  return Boolean(r?.time_block) || TIME_BLOCK_TYPES.has(String(r?.type || '').toLowerCase());
+}
+
 function closePopup(overlay, done) {
   try { overlay.remove(); } catch {}
   done?.();
@@ -191,25 +204,34 @@ function buildPopup(payload, done) {
   const dateKey = String(payload?.date || '');
 
   const datalistId = `ycheck-schedulables-${Date.now()}`;
-  const rowHtml = rows.map(r => {
-    const status = String(r?.status || 'missed').toLowerCase();
+  const rowMarkup = (r) => {
+    const timeBlock = isTimeBlockRow(r);
+    const status = String(r?.status || (timeBlock ? '' : 'missed')).toLowerCase();
     const start = String(r?.scheduled_start || '--:--');
     const end = String(r?.scheduled_end || '--:--');
     const type = String(r?.type || 'task');
-    const auto = r?.auto_missed ? 'auto-missed' : 'logged';
+    const auto = timeBlock && !status ? 'not logged' : (r?.auto_missed ? 'auto-missed' : 'logged');
     return `
-      <div class="ycheck-row" data-key="${String(r?.key || '')}">
+      <div class="ycheck-row" data-key="${String(r?.key || '')}" data-name="${String(r?.name || '')}"
+           data-start="${String(r?.scheduled_start || '')}" data-end="${String(r?.scheduled_end || '')}">
         <div>
           <div class="ycheck-name">${String(r?.name || 'Untitled')}</div>
           <div class="ycheck-sub">${type} | ${start}-${end} | ${auto}</div>
         </div>
         <div class="ycheck-sub">${start}-${end}</div>
         <select class="ycheck-select" data-field="status">
-          ${optionList(STATUS_OPTIONS, status)}
+          ${timeBlock ? timeBlockOptions(status) : optionList(STATUS_OPTIONS, status)}
         </select>
       </div>
     `;
-  }).join('');
+  };
+  const rowHtml = rows.filter(r => !isTimeBlockRow(r)).map(rowMarkup).join('');
+  const timeRows = rows.filter(isTimeBlockRow);
+  const timeHtml = timeRows.length ? `
+      <details class="ycheck-timeblocks">
+        <summary class="ycheck-section-title">Time blocks (${timeRows.length}): not logged unless you change one</summary>
+        <div class="ycheck-list">${timeRows.map(rowMarkup).join('')}</div>
+      </details>` : '';
 
   const schedOptions = schedulables
     .map(r => `<option value="${String(r?.name || '')}" label="${String(r?.type || '')}"></option>`)
@@ -224,7 +246,8 @@ function buildPopup(payload, done) {
         </div>
       </div>
       <div class="ycheck-section-title">Scheduled yesterday</div>
-      <div class="ycheck-list" id="ycheckRows">${rowHtml || '<div class="ycheck-row"><div class="ycheck-sub">No scheduled blocks found.</div></div>'}</div>
+      <div class="ycheck-list" id="ycheckRows">${rowHtml || `<div class="ycheck-row"><div class="ycheck-sub">${timeRows.length ? 'Only time blocks were planned.' : 'No scheduled blocks found.'}</div></div>`}</div>
+      ${timeHtml}
 
       <div class="ycheck-section-title">Additional things you did</div>
       <datalist id="${datalistId}">${schedOptions}</datalist>
@@ -293,10 +316,14 @@ function buildPopup(payload, done) {
     if (action === 'apply') {
       try {
         setStatus('Saving yesterday check-in...');
+        // Name and times go along, so a time block logged by hand (no entry yet) can be logged.
         const updates = Array.from(overlay.querySelectorAll('.ycheck-row[data-key]')).map(row => ({
           key: String(row.getAttribute('data-key') || ''),
-          status: String(row.querySelector('[data-field="status"]')?.value || 'missed').toLowerCase(),
-        }));
+          name: String(row.getAttribute('data-name') || ''),
+          scheduled_start: String(row.getAttribute('data-start') || ''),
+          scheduled_end: String(row.getAttribute('data-end') || ''),
+          status: String(row.querySelector('[data-field="status"]')?.value ?? 'missed').toLowerCase(),
+        })).filter(u => u.status);
         const additional = Array.from(overlay.querySelectorAll('.ycheck-extra')).map(row => ({
           type: String(row.querySelector('[data-field="type"]')?.value || 'task').toLowerCase(),
           name: String(row.querySelector('[data-field="name"]')?.value || '').trim(),
@@ -333,7 +360,7 @@ function hasOpenItems(payload) {
   const rows = Array.isArray(payload?.rows) ? payload.rows : [];
   return rows.some((row) => {
     if (!row || !row.name) return false;
-    if (TIME_BLOCK_TYPES.has(String(row.type || '').toLowerCase())) return false;
+    if (isTimeBlockRow(row)) return false;
     return !CLOSED_STATUSES.has(String(row.status || '').toLowerCase());
   });
 }

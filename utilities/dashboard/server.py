@@ -52,6 +52,10 @@ from modules.scheduler.sleep_gate import (
 )
 
 # In-memory dashboard-scoped variables (exposed via /api/vars)
+# Yesterday check-in: blocks that are time, not to-dos (issue 59, 2026-12-07). The
+# same set as kairos_v2.TIME_BLOCK_TYPES and home_api.TIME_BLOCK_TYPES
+# (tests/test_time_blocks_are_time.py keeps them equal).
+CHECKIN_TIME_BLOCK_TYPES = {"timeblock", "time_block", "block", "anchor", "buffer", "break", "free", "sleep"}
 _DASH_VARS = {}
 _LISTENER_PROC = None
 _ADUC_PORT = 8080
@@ -9699,12 +9703,15 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                     if not name or not start:
                         continue
                     key = build_block_key(name, start)
+                    category = str(block.get("category") or (block.get("original_item_data") or {}).get("category") or "").strip().lower()
                     scheduled_blocks.append({
                         "key": key,
                         "name": name,
                         "type": item_type,
                         "scheduled_start": start,
                         "scheduled_end": end,
+                        # Time, not a to-do (issue 59): auto-miss leaves it unlogged.
+                        "time_block": item_type in CHECKIN_TIME_BLOCK_TYPES or category == "sleep",
                     })
 
                 completions_dir = os.path.join(ROOT_DIR, "user", "schedules", "completions")
@@ -9731,6 +9738,11 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                         key = str(block.get("key") or "")
                         if not key or key in entries:
                             continue
+                        # A time block (work, Lunch, sleep) is time, not a to-do: it is
+                        # not "missed" (issue 59, the pilot 2026-12-07). Before, the log
+                        # said `work: missed`, `Lunch: missed` every day.
+                        if block.get("time_block"):
+                            continue
                         entries[key] = {
                             "name": block.get("name"),
                             "status": "missed",
@@ -9749,11 +9761,13 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 for block in scheduled_blocks:
                     key = str(block.get("key") or "")
                     entry = entries.get(key) if isinstance(entries.get(key), dict) else {}
-                    status = str(entry.get("status") or "missed").strip().lower()
+                    # An unlogged time block has no status (issue 59); anything else unlogged is missed.
+                    status = str(entry.get("status") or ("" if block.get("time_block") else "missed")).strip().lower()
                     rows.append({
                         "key": key,
                         "name": block.get("name"),
                         "type": block.get("type"),
+                        "time_block": bool(block.get("time_block")),
                         "scheduled_start": block.get("scheduled_start"),
                         "scheduled_end": block.get("scheduled_end"),
                         "status": status,

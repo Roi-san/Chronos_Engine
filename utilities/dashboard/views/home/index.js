@@ -93,6 +93,7 @@ function injectStyles() {
     .home-day li.current { background:var(--chronos-accent-soft, rgba(122,162,247,0.14)); }
     .home-day li.past { opacity:0.55; }
     .home-day li.done .home-day-name { text-decoration:line-through; opacity:0.7; }
+    .home-day-tags { display:inline-flex; gap:6px; align-items:center; }
     .home-day-time { color:var(--chronos-text-muted, #9ca7bd); font-variant-numeric:tabular-nums; font-size:12px; white-space:nowrap; letter-spacing:0; }
     .home-day-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .home-tag { font-size:10px; letter-spacing:0.08em; text-transform:uppercase; padding:2px 7px; border-radius:99px; border:1px solid var(--chronos-border, rgba(255,255,255,0.14)); color:var(--chronos-text-muted, #9ca7bd); white-space:nowrap; }
@@ -604,6 +605,8 @@ export function mount(el, context) {
       let tag = null;
       if (done) tag = h('span', { class: 'home-tag ok', text: 'done' });
       else if (b.status) tag = h('span', { class: 'home-tag', text: b.status });
+      // A past time block (work, Lunch, sleep) is time, not a to-do (issue 59): no "not marked".
+      else if (past && b.time_block) tag = null;
       else if (past) tag = h('span', { class: 'home-tag warn', text: 'not marked' });
       else if (b.anchored) tag = h('span', { class: 'home-tag', text: 'fixed' });
       else {
@@ -620,6 +623,15 @@ export function mount(el, context) {
         if (!tag && (s.today?.length_notes?.unset || []).includes(ownKey)) {
           tag = h('span', { class: 'home-tag', title: (s.today?.length_notes?.notes || {})[ownKey] || '', text: 'no length' });
         }
+      }
+      // Skipped earlier today and done after all (issue 63): "Did it" logs it as
+      // done for its slot, like "Missed today" (`did`), which replaces the Skip.
+      // A Skip does not break a streak anyway; a turn skipped this week is left alone.
+      const skippedToday = b.status === 'skipped' && !(s.today?.turn_periods || {})[String(b.name || '').trim().toLowerCase()];
+      if (skippedToday) {
+        tag = h('span', { class: 'home-day-tags' }, tag,
+          h('button', { class: 'home-btn small ghost', text: 'Did it', title: 'Skipped earlier, done after all: log it as done.',
+            disabled: state.busy, onclick: () => logMissed({ name: b.name, type: b.type, start: b.start, end: b.end }, 'completed') }));
       }
       list.appendChild(h('li', { class: [isCurrent ? 'current' : '', past && !isCurrent ? 'past' : '', done ? 'done' : ''].join(' ').trim() },
         h('span', { class: 'home-day-time', text: `${b.start} – ${b.end}` }),
