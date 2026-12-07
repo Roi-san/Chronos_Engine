@@ -181,7 +181,10 @@ def run(args, properties):
             item_data = {}
 
     # Detect repeating via 'frequency' or 'Frequency'
-    is_repeating = has_item_file and (('frequency' in item_data) or ('Frequency' in item_data))
+    # Only a task or an appointment without a frequency is a one-off that Done closes
+    # (`status` on the item). Everything else gets its history, also a habit with no
+    # `frequency` key (issue 53, 2026-12-07: it used to be closed for good).
+    is_repeating = has_item_file and not RoutineSteps.is_one_off(item_type, item_data)
     quality_raw = properties.get("quality")
     quality, err = quality_utils.canonicalize_quality(quality_raw)
     if err:

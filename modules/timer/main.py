@@ -672,11 +672,16 @@ def _record_schedule_completion(block, status: str = "completed"):
     except Exception:
         return
 
-    # A finished routine counts its steps (D11, utilities/routine_steps.py).
+    # A finished routine counts its steps (D11, utilities/routine_steps.py), and
+    # since 2026-12-07 (issue 24) the item's own history is written too, as Home's
+    # Done does: streaks and milestone counts see Start day, and a finished one-off
+    # task is closed instead of coming back the next day.
     try:
         from utilities import routine_steps as RoutineSteps
-        RoutineSteps.record_routine_steps(
-            block.get("type") or block.get("item_type"), name, status, schedule_date, routine_start=scheduled_start)
+        item_type = block.get("type") or block.get("item_type")
+        if status == "completed" and item_type:
+            RoutineSteps.record_history(str(item_type), name, schedule_date)
+        RoutineSteps.record_routine_steps(item_type, name, status, schedule_date, routine_start=scheduled_start)
     except Exception:
         pass
 

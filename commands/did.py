@@ -178,6 +178,15 @@ def run(args, properties):
     with open(completion_path, "w") as fh:
         yaml.dump(completion_data, fh, default_flow_style=False)
 
+    # The item's own history, as Home's Done writes it (issue 24, 2026-12-07): before,
+    # `did` and the Yesterday check-in wrote only the day's log, so streaks and
+    # milestone counts missed them.
+    if status == "completed" and item_type:
+        try:
+            RoutineSteps.record_history(str(item_type), block_name, target_date)
+        except Exception as exc:
+            print(f"Warning: could not record '{block_name}' in its history: {exc}")
+
     # A finished or skipped routine counts its steps (D11, utilities/routine_steps.py);
     # also for the Yesterday check-in, which logs through this command.
     if RoutineSteps.is_routine_type(item_type):

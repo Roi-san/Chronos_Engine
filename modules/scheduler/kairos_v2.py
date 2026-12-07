@@ -5847,6 +5847,8 @@ class KairosV2Scheduler:
             for candidate in viable_candidates
         }
 
+        template_containers: set[str] = set()
+
         def visit(level: List[Any]) -> None:
             for node in level:
                 if not isinstance(node, dict):
@@ -5854,6 +5856,7 @@ class KairosV2Scheduler:
                 children = node.get("children") or []
                 if not isinstance(children, list) or not children:
                     continue
+                template_containers.add(self._candidate_identity_for_node(node))
                 if (
                     bool(node.get("window"))
                     or self._is_hard_anchor(node)
@@ -5877,6 +5880,31 @@ class KairosV2Scheduler:
                         covered.setdefault(member_identity, reason)
 
         visit(nodes)
+
+        # A routine from the library on today's plan (a frequency, a "when") holds
+        # its steps the same way (issue 51, 2026-12-07); before, they were planned
+        # inside it and again on their own. Its steps are the ones D11 counts when
+        # the routine is done (`utilities/routine_steps.steps_of`, nested routines
+        # included), so planning and counting agree.
+        from utilities import routine_steps as RoutineSteps
+        for candidate in viable_candidates:
+            identity = str(candidate.get("identity") or "").strip()
+            candidate_type = str(candidate.get("type") or "").strip().lower()
+            if not RoutineSteps.is_routine_type(candidate_type) or not identity or identity in template_containers:
+                continue
+            placed_as_unit = identity in active_fixed or unit_durations.get(identity, 0) > 0
+            closed_today = str(candidate.get("name") or "").strip().lower() in closed
+            if not placed_as_unit and not closed_today:
+                continue
+            reason = f"member_of:{identity}" if placed_as_unit else f"parent_closed_today:{identity}"
+            try:
+                steps = RoutineSteps.steps_of(candidate_type, str(candidate.get("name") or ""))
+            except Exception:
+                steps = []
+            for step in steps:
+                step_identity = f"{step['type']}:{step['name'].strip().lower()}"
+                if step_identity != identity:
+                    covered.setdefault(step_identity, reason)
         return covered
 
     def _is_fixed_time_structural_node(self, node: Dict[str, Any]) -> bool:

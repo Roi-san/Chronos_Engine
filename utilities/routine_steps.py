@@ -46,8 +46,22 @@ CARRIED_STATUSES = ("completed", "skipped")
 MAX_DEPTH = 8
 
 
+ONE_OFF_TYPES = {"task", "appointment"}
+
+
 def _token(value: Any) -> str:
     return str(value or "").strip().lower()
+
+
+def is_one_off(item_type: Any, data: Optional[Dict[str, Any]]) -> bool:
+    """
+    Something you finish once: a task or an appointment with no `frequency`
+    key. Done closes it (`status: completed`). Anything else (a habit, a
+    routine, a timeblock), with or without a frequency, gets history instead
+    (issue 53, 2026-12-07: `mark` used to close any item without a `frequency`
+    key, so a habit that a goal pushes vanished after its first Done).
+    """
+    return _token(item_type) in ONE_OFF_TYPES and "frequency" not in (data or {})
 
 
 def is_routine_type(item_type: Any) -> bool:
@@ -131,8 +145,7 @@ def record_history(item_type: str, name: str, date_str: str, *, include_bad: boo
     data = _read_item(_token(item_type), name)
     if data is None:
         return False
-    repeating = "frequency" in data
-    if _token(item_type) == "task" and not repeating:
+    if is_one_off(item_type, data):
         if _token(data.get("status")) == "completed":
             return False
         data["status"] = "completed"
