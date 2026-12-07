@@ -51,6 +51,8 @@ Identical dumps mean the change did not move anything in those fake lives. When 
 
 `when_and_skip_check.js` (added 2026-11-20, decisions D8 and D9) uses Home's capture box (How often, When), the Routine Builder (How often, When: save, reload, clear), plans the day, and presses "Skip this week" on a weekly item; it prints what is on disk after every step. Copy a day template into the export first (the plan runs at the real clock).
 
+`appointment_check.js` (2026-12-07, issues 17, 33, 34) makes an appointment in Home's capture box (also without a time, which must be refused), prints what is on disk, plans the day at the real clock with a habit, a plain task and a task too long for any gap, and prints Home's Today card. Needs a day template in the export whose waking hours include the next hours; pass the appointment time as the third argument.
+
 `goal_steps_check.js` (2026-12-07, D10) creates a goal in Goal Planning with three key steps (one "Make it a task" box unticked), saves, prints the tasks and the milestone's checklist and note on disk, then reopens the goal for editing, ticks the third step, saves again and checks for duplicates. Run it against a fresh export (it creates "Speak German").
 
 `chore_setup_check.js` walks the Chore Setup wizard to the end (six built-in chores and one custom weekly chore, days picked where offered) and prints what the wizard says; `python scripts/regression/chore_files.py <export>` then lists what it really wrote (`frequency`, `day`, `duration`, `created`, and any nested `data` field). Always compare the two: the dashboard reports a console command as done whenever it exits normally (issue 23).

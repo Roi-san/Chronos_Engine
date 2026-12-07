@@ -82,7 +82,7 @@ Starting #10 now does not get in the way of the switches above. It touches recur
 Written after phase 1, at the pilot's request; kept up to date in `docs/NEXT_SESSION.md`, which also gives the order to tackle them.
 
 1. **Unknown breakpoints** (phase 2): parts of the daily loop nobody has walked to the end, and a dashboard that reports a failed command as done (#23).
-2. **Appointments do not block time** (#17).
+2. **Appointments do not block time** (#17). (Fixed 2026-12-07: appointments and fixed library items are locked in place; Home's capture box makes them.)
 3. **Free time** (D3): light days are packed from now; tasks without a date are never planned (#13). (2026-12-07: #13 fixed: an open task is planned in free time after everything with a reason; how light days are laid out is still D3.)
 4. **Completions are recorded in four ways** (#24, #4, #28, #30): fix once, before building on history.
 5. **What "today" is for a night owl** (#9), now one function in `modules/scheduler/periods.py`.
@@ -132,3 +132,4 @@ Why this order: phase 1 fixes things that are wrong today and that everything el
 - 2026-11-19, ~23:25: D5, D6, D7 decided by the pilot and built (`5566407`); issue 21 fixed (the timer test's clock), the 13 old test rows removed from the pilot's mirror (#45). Found: #46 (Sleep Settings sleep blocks were not sleep), #47 (fixed library items never planned), #48. Full suite 536 passed, 0 failed.
 - 2026-11-20, after midnight: D8 and D9 built (`a5c0f63`); full suite 563 passed, 0 failed.
 - 2026-12-07: D10 and D11 decided by the pilot (both as recommended) and built, with #13 (open tasks are planned without a date or goal; the made-up "due tomorrow" default removed); full suite 605 passed, 0 failed. Committed as `ea75403`. Found: #51, #52 (fixed), #53. D12 (one step at a time, not strictly one a day) decided and built the same night; suite 609 passed, 0 failed.
+- 2026-12-07, later: on the pilot's go, appointments locked in place (#17, #47; Home's capture box makes them) and Home says what did not fit (#33 in part, #34); full suite 631 passed, 0 failed.

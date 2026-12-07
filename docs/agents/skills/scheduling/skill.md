@@ -33,7 +33,7 @@ Kairos v2 runs these phases in order (full list: `docs/dev/architecture.md`, sec
 2. Pick the day template: eligible for the weekday, then `prioritize:` preferences, then closest status match, then name.
 3. Place anchors (`reschedule: never`) and hard injections.
 4. Work out the day budget: from now to the next bedtime, or 23:59 when the bedtime is after midnight or there is no sleep block (`docs/scheduling/sleep_after_midnight.md`).
-5. Build candidates: template children, plus library items that recur today, have a due date or deadline, or are pushed by a goal or commitment, plus (since 2026-12-07) every open task, which comes after all of those.
+5. Build candidates: template children, plus library items that recur today, have a due date or deadline, or are pushed by a goal or commitment, plus (since 2026-12-07) every open task, which comes after all of those. Fixed blocks: the day template's, plus (since 2026-12-07) appointments on their `date` and fixed library items on their days. To book an appointment, create an `appointment` with `date`, `time` and `duration` (minutes); do not add it to the day template. What could not be placed is in `schedule.not_placed`.
 6. Drop what was completed or skipped today, and scale down to today's status: lighter version, or keep (within grace, urgent, or important enough), or save it for a better day (`docs/scheduling/status_scale_down_design.md`).
 7. Lay out fixed-time slots, fill windows (tag and category filters, by score), fill gaps. Urgent work opens a helper window ("Deadline Window", "Due Window", "Commitment Window", "Goal Window") in the earliest gap it fits.
 8. On overflow: lighter versions, then trims, then cuts, only on items that allow them.

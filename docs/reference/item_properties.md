@@ -112,6 +112,10 @@ A template node with a start and an end (or a start and a duration) that is not 
 
 Anchors come only from the chosen day template (at any depth under `children`) and from hard injections. A library item marked `reschedule: never` that is not in the day template is not scheduled at all. `anchor "<name>" scope:item` writes exactly this onto the item file, so only use it on items that are in your day template.
 
+**Changed 2026-12-07 (issues 17, 47):** two more sources of anchors, for the day being planned: **appointments** (`user/appointments`: `date`, `time` or `start_time`, `duration` in minutes or `end_time`; Home's capture box and the Clock widget write `date`, `time`, `duration`) on their `date`, and **fixed library items** (`reschedule: never` with a `start_time`) on their `date` / `due_date`, on the days their daily or weekday `frequency` names, or on their weekly / monthly `day:`. The paragraph above holds for a fixed item that is not on that day. Cancelled, done and paused ones are left out; overlaps are kept and reported on Home; an appointment without a time is reported, not placed. Recorded in `schedule.anchor_skeleton.library_anchors`. Details: `docs/scheduling/appointments_and_what_did_not_fit.md`.
+
+**What did not fit** (since 2026-12-07, issues 33, 34): `schedule.not_placed` lists every item Kairos meant to plan but could not place (`reason`: `too_long` / `no_room`; `open_task_only`), and Home's Today card says it.
+
 ### Bedtime: where the plan ends
 
 Verified 2026-11-18 (`model_day_budget`, `_resolve_next_bedtime`). Full rule, decisions and tests: `docs/scheduling/sleep_after_midnight.md`.

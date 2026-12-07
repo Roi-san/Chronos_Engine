@@ -61,6 +61,8 @@ On `home-hub-fixes` at `b085852` (2026-11-18): **345 passed, 0 failed**; with th
 
 ## What Kairos actually takes into account
 
+(2026-12-07, on `usable-chronos`: appointments and fixed library items on the day are now fixed blocks too, and Home says what did not fit; `docs/scheduling/appointments_and_what_did_not_fit.md`.)
+
 | Input | Used when planning? |
 | --- | --- |
 | Day and week templates: anchors, windows, timeblocks, routines | Yes |
