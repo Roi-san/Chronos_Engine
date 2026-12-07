@@ -1,6 +1,6 @@
 # Gaps and breathing room
 
-Status (branch `home-hub-fixes`, 2026-11-18): **implemented**, except "light days", which is an [open decision](#open-decision-light-days). Fixes issue 2 in `docs/ISSUES_AND_NEXT_STEPS.md`. Code: `modules/scheduler/kairos_v2.py` (`_runtime_helper_settings`, `_breathing_room_settings`, `_apply_breathing_room`, `_space_items`). Tests: `tests/test_kairos_v2_gaps_and_breathing_room.py`.
+Status (branch `home-hub-fixes`, 2026-11-18): **implemented**. "Light days" was an open decision until 2026-12-07; it is now decided and built: see [Light days (decided)](#light-days-decided). Fixes issue 2 in `docs/ISSUES_AND_NEXT_STEPS.md`. Code: `modules/scheduler/kairos_v2.py` (`_runtime_helper_settings`, `_breathing_room_settings`, `_apply_breathing_room`, `_space_items`). Tests: `tests/test_kairos_v2_gaps_and_breathing_room.py`.
 
 ## The problem
 
@@ -32,7 +32,7 @@ Scratchpad probe `gap_probe.py` (fixture day, sleep 23:55, `start_from_now` as H
 | --- | --- | --- |
 | 1 | Urgent work and small gaps | **Earliest gap it fits.** Urgent work takes the first free gap it fits in and is never pushed later than ordinary work. |
 | 2 | Breathing room | **5 minutes, only where there is room.** Use the existing setting's 5 minutes after each item and before a fixed block; if a task only fits without it, place it anyway. Breathing room never costs a task. |
-| 3 | Light days: pack from now, or spread out? | **Open decision, documented below; nothing built.** |
+| 3 | Light days: pack from now, or spread out? | Open on 2026-11-18. **Decided 2026-12-07 (D3): "Balanced"**, built the same day: [Light days (decided)](#light-days-decided). |
 
 ## The rules
 
@@ -80,7 +80,55 @@ Worked examples (5/5):
 
 The Day Builder's own "Auto Buffers/Breaks" tool reads the same file and writes buffer blocks into the template when you build it. Kairos treats those as authored buffer blocks: it fills them with overflow, adding margins between items inside them, and never moves them.
 
-## Open decision: light days
+## Light days (decided)
+
+Decided by the pilot on 2026-12-07 (decision D3, the recommended option): **"Balanced"**. Built the same day (`6741468`).
+
+### The rule
+
+- **The first item starts now** (or at the start of its free stretch), so Home's "Right now" always has something to do.
+- **Spare time is shared out between items**, but never more than `light_day_max_gap_minutes` (30) between two items. Breathing room counts towards the 30: with a 5-minute margin, 25 more are added.
+- **The rest stays free at the end** of the stretch, in one block ("done for today").
+- On a full day there is little spare time, so the gaps shrink to what there is (15 spare minutes, three items: 7 minutes between each pair). Nothing is dropped and nothing moves past a fixed block.
+
+A setting picks one of three layouts:
+
+| `light_day_layout` | What it does | Three 20-minute habits, free 10:00-19:00 |
+| --- | --- | --- |
+| `packed` | Back to back from now; all free time at the end. What Kairos did before. | 10:00, 10:20, 10:40 |
+| `balanced` | The rule above. **Shipped in `user/settings/scheduling_settings.yml`.** | 10:00, 10:50, 11:40 |
+| `spread` | The whole stretch is shared evenly (spare time divided by the number of items, after each item), with no cap. For a slow day. | 10:00, 13:00, 16:00 |
+
+| Setting (`scheduling_settings.yml`) | Default | Meaning |
+| --- | --- | --- |
+| `light_day_layout` | `packed` when missing; the shipped file says `balanced` | `packed`, `balanced` or `spread`. Anything else is `packed`. |
+| `light_day_max_gap_minutes` | 30 | The cap for `balanced`: the most free time between two items, breathing room included. |
+
+Why the code's default is `packed` and the shipped file says `balanced`: every existing setup, test and regression dump has no such setting and keeps its layout byte for byte; the pilot's own file (which is tracked) chooses balanced. A per-template layout ("a slow Sunday") is option 5 below and is not built.
+
+### Where it is
+
+`modules/scheduler/kairos_v2.py`: `LIGHT_DAY_LAYOUTS`, `LIGHT_DAY_DEFAULT_MAX_GAP_MINUTES`, `_light_day_settings(state)`, and the existing spacing pass. `_apply_breathing_room` now also runs when breathing room is off but the layout is not `packed`, and records `layout`, `max_gap_minutes` and `spare_shared_minutes` in `schedule.breathing_room`. `_space_items(..., layout, max_gap)` first gives out the whole breathing-room margins as before, then gives each item after the first its share of what is left: `balanced` gives `min(cap - margin, spare // (items - 1))`, `spread` gives `spare // items`. Like breathing room, it only moves work inside its free stretch, so it never changes what is planned.
+
+### Tests and checks
+
+- `tests/test_light_days.py`, 11 tests, written before the code: **7 failed, 4 passed** (the 4 were controls: no setting, explicit `packed`, an unknown value, and nothing pushed past a fixed block). After the code: **11 passed**.
+- Full suite in a fresh export: **713 passed, 0 failed** (702 + 11).
+- The six regression dumps (`rich_dump`, `status_week`, `status_matrix`, `fixed_week`, `plan_dump`, `chores_month`) are **byte-for-byte identical**: they do not read the shipped settings, so they stay packed.
+- End to end, real `today reschedule` at 19:22 in a throwaway export with the shipped settings (balanced, breathing room 5): four habits and two tasks; Guitar 19:22, Journal 19:45 (before the 20:00 Dinner), then Read 20:35, Stretch 21:25, Clean desk 22:05, Reply to emails 22:50: 30 minutes between items after dinner, 78 spare minutes shared, the rest free before bed.
+
+### Limits
+
+- One layout for every day. Per-template or per-day layouts are not built.
+- `balanced` shares the spare time equally; it does not look at the items (a long task does not get a longer break after it).
+- Spacing works per free stretch. A stretch between two fixed blocks is balanced on its own.
+- Home shows the spaces as free time ("Next up in 30 min").
+
+## The open decision as it was laid out (2026-11-18)
+
+Kept as written; decided on 2026-12-07 (above).
+
+### Open decision: light days
 
 Not decided, nothing built (decision 3). The pilot's words: "perhaps sometimes u dont [have a full day] in which case u dont want Kairos to cramp unnecessary things together if theres a lot more free time before or after".
 
