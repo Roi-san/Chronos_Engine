@@ -139,6 +139,7 @@ This reference lists currently implemented dashboard endpoints. Chronos Dashboar
 
 ### POST
 - `/api/milestone/update`
+- `/api/milestone/key_steps` (POST `{milestone, goal, steps, skip}`; Goal Planning: a milestone's ticked key steps become tasks and its checklist, decision D10, `modules/milestone/key_steps.py`; listed here 2026-12-07)
 - `/api/commitments/override`
 - `/api/reward/redeem`
 - `/api/achievement/update`

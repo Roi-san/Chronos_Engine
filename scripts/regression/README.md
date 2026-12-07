@@ -55,7 +55,9 @@ Identical dumps mean the change did not move anything in those fake lives. When 
 
 `goal_steps_check.js` (2026-12-07, D10) creates a goal in Goal Planning with three key steps (one "Make it a task" box unticked), saves, prints the tasks and the milestone's checklist and note on disk, then reopens the goal for editing, ticks the third step, saves again and checks for duplicates. Run it against a fresh export (it creates "Speak German").
 
-`chore_setup_check.js` walks the Chore Setup wizard to the end (six built-in chores and one custom weekly chore, days picked where offered) and prints what the wizard says; `python scripts/regression/chore_files.py <export>` then lists what it really wrote (`frequency`, `day`, `duration`, `created`, and any nested `data` field). Always compare the two: the dashboard reports a console command as done whenever it exits normally (issue 23).
+`chore_setup_check.js` walks the Chore Setup wizard to the end (six built-in chores and one custom weekly chore, days picked where offered) and prints what the wizard says; `python scripts/regression/chore_files.py <export>` then lists what it really wrote (`frequency`, `day`, `duration`, `created`, and any nested `data` field). Always compare the two: the dashboard reported a console command as done whenever it exits normally (issue 23, fixed 2026-12-07; still compare, the screen is only as honest as the command).
+
+`honest_failures_check.js` (2026-12-07, issue 23) captures a task on Home, plans the day, hides the day's plan file and presses Done: Home must give the reason ("Could not update ... There is no plan for <date> yet") and the day's log on disk must not have the task; then it puts the plan back, presses Done again and checks the log. Usage: `node honest_failures_check.js <base url> <export dir> <screenshot dir>` (it renames the plan file in the export, so pass the export's folder).
 
 ```bash
 npm install playwright-core@1.48.2            # in any scratch folder
