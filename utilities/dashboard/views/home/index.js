@@ -304,7 +304,9 @@ export function mount(el, context) {
   const markBlock = (block, status, turnPeriod = '') => act(status === 'completed' ? 'Marking done' : 'Skipping', async () => {
     const properties = turnPeriod ? { skip: 'period' } : {};
     const result = await postJSON('/api/cli', { command: 'mark', args: [`${block.name}:${status}`], properties });
-    if (!result.ok) return { note: { text: `Could not update "${block.name}".`, tone: 'error' } };
+    // The reason (issue 23): the server now says why, e.g. no plan for the day.
+    const why = String(result.data?.stderr || result.data?.error || '').split('\n')[0];
+    if (!result.ok) return { note: { text: `Could not update "${block.name}". ${why}`.trim(), tone: 'error' } };
     if (turnPeriod) return { note: { text: `Skipped for this ${turnPeriod}: ${block.name}. It is back next ${turnPeriod}.`, tone: 'ok' } };
     return { note: { text: status === 'completed' ? `Done: ${block.name}` : `Skipped: ${block.name}`, tone: 'ok' } };
   });
@@ -336,7 +338,10 @@ export function mount(el, context) {
 
   const startDay = () => act('Starting the timer', async () => {
     if (typeof window.ChronosStartDay !== 'function') return { note: { text: 'Timer is not available.', tone: 'error' } };
-    await window.ChronosStartDay({ source: 'home' });
+    // A failure throws (act shows "Starting the timer failed: <reason>"); a
+    // canceled start (the sleep question) returns ok: false (issue 23).
+    const started = await window.ChronosStartDay({ source: 'home' });
+    if (started?.ok === false) return { note: { text: started.reason || 'Start canceled.', tone: 'error' } };
     return { note: { text: 'Timer is running through your schedule.', tone: 'ok' } };
   });
 

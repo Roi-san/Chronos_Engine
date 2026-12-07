@@ -6,6 +6,7 @@ from modules.item_manager import get_item_path, read_item_data, write_item_data
 from modules.scheduler import schedule_path_for_date, build_block_key, extract_schedule_items, load_schedule_payload_for_date
 from commands.today import load_completion_payload
 from modules import quality_utils
+from modules import command_result as CommandResult
 from utilities.completion_effects import run_completion_effects
 from utilities import routine_steps as RoutineSteps
 
@@ -123,7 +124,7 @@ def run(args, properties):
             raise ValueError("Item name or status is empty.")
 
     except ValueError as e:
-        print(f"❌ Invalid format: {e}. Use 'mark \"item name\":status'")
+        CommandResult.fail(f"Invalid format: {e}. Use 'mark \"item name\":status'")
         return
 
     # Per-day completion file under user/schedules/completions/YYYY-MM-DD.yml.
@@ -133,7 +134,7 @@ def run(args, properties):
     try:
         datetime.strptime(target_date, "%Y-%m-%d")
     except ValueError:
-        print("❌ Invalid date. Use YYYY-MM-DD.")
+        CommandResult.fail("Invalid date. Use YYYY-MM-DD.")
         return
 
     schedule_path = schedule_path_for_date(target_date)
@@ -141,7 +142,7 @@ def run(args, properties):
     entries = completion_data.setdefault("entries", {})
 
     if not os.path.exists(schedule_path):
-        print("❌ schedule file not found. Generate a schedule with 'today'.")
+        CommandResult.fail(f"There is no plan for {target_date} yet. Plan the day first (Plan my day, or 'today reschedule').")
         return
 
     schedule = load_schedule_payload_for_date(target_date, path=schedule_path)
@@ -165,12 +166,12 @@ def run(args, properties):
         item_type = "note" # Fallback type
         item_data = read_item_data(item_type, item_name)
         if not item_data:
-            print(f"❌ Item '{item_name}' not found as a note either. Cannot mark.")
+            CommandResult.fail(f"Item '{item_name}' not found as a note either. Cannot mark.")
             return
     else:
         item_type = item_in_schedule.get('type')
         if not item_type:
-            print(f"❌ Item '{item_name}' has no type in the schedule.")
+            CommandResult.fail(f"Item '{item_name}' has no type in the schedule.")
             return
         item_data = read_item_data(item_type, item_name)
 
@@ -188,7 +189,7 @@ def run(args, properties):
     quality_raw = properties.get("quality")
     quality, err = quality_utils.canonicalize_quality(quality_raw)
     if err:
-        print(err)
+        CommandResult.fail(err)
         return
 
     skip_period = (

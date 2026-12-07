@@ -1,6 +1,7 @@
 import os
 import yaml
 from datetime import datetime, timedelta
+from modules import command_result as CommandResult
 from modules.item_manager import (
     generic_handle_new, generic_handle_append, generic_handle_delete,
     read_item_data, write_item_data, open_item_in_editor, get_item_path
@@ -60,7 +61,7 @@ def _info_reward(name: str):
 def _redeem_reward(name: str, props: dict):
     reward = read_item_data('reward', name)
     if not reward:
-        print(f"Reward '{name}' not found.")
+        CommandResult.fail(f"Reward '{name}' not found.")
         return
 
     # Validate cost
@@ -122,7 +123,7 @@ def _redeem_reward(name: str, props: dict):
         else:
             print(f"⚠️ Unknown reward target mode: {mode}")
     except Exception as e:
-        print(f"❌ Delivery error for reward '{name}': {e}")
+        CommandResult.fail(f"Delivery error for reward '{name}': {e}")
         return
 
     # Update reward state

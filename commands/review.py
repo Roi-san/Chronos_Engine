@@ -3,6 +3,7 @@ import yaml
 from datetime import datetime, timedelta, date
 from modules.item_manager import get_user_dir, get_item_dir, list_all_items
 from modules.scheduler import get_flattened_schedule, load_schedule_payload_for_date, schedule_path_for_date
+from modules import command_result as CommandResult
 
 
 def run(args, properties):
@@ -400,7 +401,7 @@ def _export_markdown(period_type: str, start: datetime):
         with open(ypath, 'r') as f:
             data = yaml.safe_load(f) or {}
     except Exception:
-        print('Export failed: could not load review YAML')
+        CommandResult.fail('Export failed: could not load review YAML')
         return
     # Render basic markdown
     lines = []

@@ -5,6 +5,7 @@ from datetime import datetime
 from modules.scheduler import get_flattened_schedule, build_block_key, schedule_path_for_date, load_schedule_payload_for_date
 from commands.today import load_completion_payload
 from modules import quality_utils
+from modules import command_result as CommandResult
 from utilities import routine_steps as RoutineSteps
 try:
     from utilities import points as Points
@@ -83,7 +84,7 @@ def run(args, properties):
     Usage: did "Block Name" [start_time:HH:MM] [end_time:HH:MM] [status:completed|skipped|partial] [quality:<value>] [note:"..."]
     """
     if not args:
-        print('Usage: did "Block Name" [start_time:HH:MM] [end_time:HH:MM] [status:completed|skipped|partial] [quality:<value>]')
+        CommandResult.fail('Usage: did "Block Name" [start_time:HH:MM] [end_time:HH:MM] [status:completed|skipped|partial] [quality:<value>]')
         return
 
     block_name = args[0]
@@ -91,7 +92,7 @@ def run(args, properties):
     try:
         datetime.strptime(target_date, "%Y-%m-%d")
     except ValueError:
-        print("Use YYYY-MM-DD for date overrides.")
+        CommandResult.fail("Use YYYY-MM-DD for date overrides.")
         return
 
     start_time_prop = properties.get("start_time")
@@ -102,15 +103,19 @@ def run(args, properties):
     quality_raw = properties.get("quality")
     normalized_start_prop = _normalize_time_str(start_time_prop) if start_time_prop else None
     if start_time_prop and not normalized_start_prop:
+        CommandResult.fail(f"Invalid time '{start_time_prop}'. Use HH:MM (24h).", show=False)
         return
     normalized_end_prop = _normalize_time_str(end_time_prop) if end_time_prop else None
     if end_time_prop and not normalized_end_prop:
+        CommandResult.fail(f"Invalid time '{end_time_prop}'. Use HH:MM (24h).", show=False)
         return
     normalized_actual_start = _normalize_time_str(actual_start_override) if actual_start_override else None
     if actual_start_override and not normalized_actual_start:
+        CommandResult.fail(f"Invalid time '{actual_start_override}'. Use HH:MM (24h).", show=False)
         return
     normalized_actual_end = _normalize_time_str(actual_end_override) if actual_end_override else None
     if actual_end_override and not normalized_actual_end:
+        CommandResult.fail(f"Invalid time '{actual_end_override}'. Use HH:MM (24h).", show=False)
         return
 
     completion_data, completion_path = load_completion_payload(target_date)
@@ -133,7 +138,7 @@ def run(args, properties):
         scheduled_end = normalized_end_prop
 
     if not scheduled_start or not scheduled_end:
-        print("Provide start_time/end_time when the block isn't found in today's schedule.")
+        CommandResult.fail("Provide start_time/end_time when the block isn't found in today's schedule.")
         return
 
     actual_start = normalized_actual_start or scheduled_start
@@ -142,7 +147,7 @@ def run(args, properties):
     status = str(properties.get("status", "completed")).lower()
     quality, err = quality_utils.canonicalize_quality(quality_raw)
     if err:
-        print(err)
+        CommandResult.fail(err)
         return
     block_key = build_block_key(block_name, scheduled_start)
     entry = {

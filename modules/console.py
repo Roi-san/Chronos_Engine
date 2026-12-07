@@ -76,6 +76,7 @@ from modules import variables as Variables
 from modules import console_style
 from modules.logger import Logger
 from modules import alpha_gate as AlphaGate
+from modules import command_result as CommandResult
 
 # Suppress pygame's support prompt in non-interactive command usage.
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
@@ -1249,14 +1250,16 @@ def run_command(command_name, args, properties):
     Executes a command by dynamically loading its corresponding Python file
     from the 'commands' directory and calling its 'run' function.
     """
+    # Every failure below is recorded (issue 23, modules/command_result.py), so
+    # the dashboard does not answer "ok" and a one-shot command exits 1.
     command_name = resolve_command_alias(command_name)
     if AlphaGate.is_command_disabled(command_name):
-        print(f"Command '{command_name}' is disabled by the active alpha gate.")
+        CommandResult.fail(f"Command '{command_name}' is disabled by the active alpha gate.")
         _play_cli_sound("error")
         return
     disabled_item_type = _disabled_item_type_for_command(command_name, args)
     if disabled_item_type:
-        print(f"Item type '{disabled_item_type}' is disabled by the active alpha gate.")
+        CommandResult.fail(f"Item type '{disabled_item_type}' is disabled by the active alpha gate.")
         _play_cli_sound("error")
         return
     stem = _get_command_file_stem(command_name)
@@ -1274,10 +1277,10 @@ def run_command(command_name, args, properties):
                 if command_name.lower() == "today" and any(str(a).lower() == "reschedule" for a in (args or [])):
                     _play_cli_sound("done")
             else:
-                print(f"❌ Command '{command_name}' does not have a run() function.")
+                CommandResult.fail(f"Command '{command_name}' does not have a run() function.")
                 _play_cli_sound("error")
         except Exception as e:
-            print(f"❌ Error running command '{command_name}': {e}")
+            CommandResult.fail(f"Error running command '{command_name}': {e}")
             Logger.error(f"Command failed: {command_name}", e)
             _play_cli_sound("error")
         return
@@ -1289,14 +1292,14 @@ def run_command(command_name, args, properties):
             try:
                 plugin_fn(args, properties)
             except Exception as e:
-                print(f"❌ Error running plugin command '{command_name}': {e}")
+                CommandResult.fail(f"Error running plugin command '{command_name}': {e}")
                 Logger.error(f"Plugin command failed: {command_name}", e)
                 _play_cli_sound("error")
             return
     except Exception:
         pass
 
-    print(f"❌ Unknown command: {command_name}")
+    CommandResult.fail(f"Unknown command: {command_name}")
     _play_cli_sound("error")
 
 def _is_property_token(token: str) -> bool:
@@ -2001,7 +2004,15 @@ if __name__ == "__main__":
                     Conditions.set_context_line(1)
                 except Exception:
                     pass
-            invoke_command(command, args, properties.copy())
+            CommandResult.begin()
+            # The tail lets the last-line rule work here too (issue 23).
+            _real_stdout = sys.stdout
+            _tail = CommandResult.OutputTail(_real_stdout)
+            sys.stdout = _tail
+            try:
+                invoke_command(command, args, properties.copy())
+            finally:
+                sys.stdout = _real_stdout
             if startup_banner_enabled:
                 _apply_console_theme()
             if command.lower() == 'if':
@@ -2010,9 +2021,13 @@ if __name__ == "__main__":
                     Conditions.clear_context_line()
                 except Exception:
                     pass
+            # Issue 23: a one-shot command that failed exits 1 (a recorded
+            # failure, or an error line as the last thing it printed).
+            sys.exit(CommandResult.exit_code(_tail.text()))
         else:
-            print("❌ No command parsed from arguments.")
+            CommandResult.fail("No command parsed from arguments.")
             _play_cli_sound("error")
+            sys.exit(1)
     else:
         # Enter interactive mode if no command-line arguments
         console_cfg = _load_console_settings()
@@ -2086,6 +2101,7 @@ if __name__ == "__main__":
                     parts = _split_args_safe(user_input)
                     command, args, properties = parse_input(parts)
                     if command:
+                        CommandResult.begin()
                         invoke_command(command, args, properties.copy())
                         _apply_console_theme()
                     else:
@@ -2126,6 +2142,7 @@ if __name__ == "__main__":
                     command, args, properties = parse_input(parts)
 
                     if command:
+                        CommandResult.begin()
                         invoke_command(command, args, properties.copy())
                         _apply_console_theme()
                     else:

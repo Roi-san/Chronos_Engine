@@ -1,5 +1,6 @@
 from modules.item_manager import read_item_data, write_item_data, coerce_property_value
 from modules import variables as Variables
+from modules import command_result as CommandResult
 
 # --- Global Variables for Scripting ---
 # This dictionary stores variables set by the 'set var' command.
@@ -29,7 +30,7 @@ def run(args, properties):
                 from commands import alarm as _alarm
                 _alarm.run(args[1:], properties)
         except Exception as e:
-            print(f"? Failed to run {first_arg} from: {e}")
+            CommandResult.fail(f"Failed to run {first_arg} from: {e}")
         return
 
     # --- Handle 'set var' sub-command ---
@@ -257,11 +258,11 @@ def _apply_goal_template(goal_name: str):
 def _apply_project_template(project_name: str):
     data = read_item_data('project', project_name)
     if not data:
-        print(f"??O Project '{project_name}' not found.")
+        CommandResult.fail(f"Project '{project_name}' not found.")
         return
     nodes = data.get('children') or []
     if not isinstance(nodes, list) or not nodes:
-        print(f"??O Project '{project_name}' has no template children.")
+        CommandResult.fail(f"Project '{project_name}' has no template children.")
         return
 
     stats = {'created': 0, 'linked': 0, 'warnings': 0}

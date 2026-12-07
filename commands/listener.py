@@ -2,6 +2,7 @@ import os
 import sys
 import signal
 import subprocess
+from modules import command_result as CommandResult
 
 
 ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -67,7 +68,7 @@ def _pid_alive(pid: int) -> bool:
 
 def _start_listener():
     if not os.path.exists(LISTENER_PATH):
-        print("Listener entrypoint not found.")
+        CommandResult.fail("Listener entrypoint not found.")
         return
 
     existing = _read_pid()
@@ -116,7 +117,7 @@ def _stop_listener():
         else:
             os.kill(pid, signal.SIGTERM)
     except Exception as e:
-        print(f"Failed to stop listener: {e}")
+        CommandResult.fail(f"Failed to stop listener: {e}")
         return
 
     _clear_pid()

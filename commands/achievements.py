@@ -1,4 +1,5 @@
 from __future__ import annotations
+from modules import command_result as CommandResult
 
 
 def get_help_message() -> str:
@@ -47,14 +48,15 @@ def run(args, properties):
 
     if sub == "award":
         if len(args) < 2:
-            print("Missing achievement id/name.\n" + get_help_message())
+            CommandResult.fail("Missing achievement id/name.")
+            print(get_help_message())
             return
         target = str(args[1]).strip()
         res = Evaluator.award_by_id(target, source="command:achievements_award")
         if not res.get("ok"):
             res = Evaluator.award_by_name(target, source="command:achievements_award")
         if not res.get("ok"):
-            print(f"Award failed: {res.get('error') or 'unknown error'}")
+            CommandResult.fail(f"Award failed: {res.get('error') or 'unknown error'}")
             return
         if res.get("already_awarded"):
             print(f"Already awarded: {res.get('name')}")
@@ -67,7 +69,8 @@ def run(args, properties):
 
     if sub == "event":
         if len(args) < 2:
-            print("Missing event name.\n" + get_help_message())
+            CommandResult.fail("Missing event name.")
+            print(get_help_message())
             return
         event_name = str(args[1]).strip()
         payload = {}
@@ -84,7 +87,7 @@ def run(args, properties):
     if sub == "reset":
         res = Evaluator.reset_all(clear_archive=True)
         if not isinstance(res, dict) or not res.get("ok"):
-            print("Achievement reset failed.")
+            CommandResult.fail("Achievement reset failed.")
             return
         prof = res.get("profile") if isinstance(res.get("profile"), dict) else {}
         print(
@@ -97,7 +100,7 @@ def run(args, properties):
     if sub in ("reset-progress", "reset_progress", "resetxp", "reset-xp"):
         res = Evaluator.reset_progress()
         if not isinstance(res, dict) or not res.get("ok"):
-            print("Achievement progress reset failed.")
+            CommandResult.fail("Achievement progress reset failed.")
             return
         prof = res.get("profile") if isinstance(res.get("profile"), dict) else {}
         print(

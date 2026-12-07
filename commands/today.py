@@ -37,6 +37,7 @@ from modules.scheduler.sleep_gate import (
 
 from utilities.duration_parser import parse_duration_string
 from modules.item_manager import read_item_data
+from modules import command_result as CommandResult
 
 LEGACY_SCHEDULING_ARCHIVE_DIR = os.path.join(ROOT_DIR, "META", "LEGACY_SCHEDULING")
 LEGACY_KAIROS_ARCHIVE_PATH = os.path.join(
@@ -67,7 +68,7 @@ def _prompt_sleep_policy(interrupt):
     except EOFError:
         raw = ""
     if not raw:
-        print("Reschedule canceled.")
+        CommandResult.fail("Reschedule canceled.")
         return None
     policy = None
     if raw.isdigit():
@@ -77,13 +78,13 @@ def _prompt_sleep_policy(interrupt):
     if not policy:
         policy = normalize_sleep_policy(raw)
     if not policy:
-        print("Unrecognized choice. Reschedule canceled.")
+        CommandResult.fail("Unrecognized choice. Reschedule canceled.")
         return None
     if policy == "go_back_to_sleep":
-        print("Reschedule canceled. Go back to sleep.")
+        CommandResult.fail("Reschedule canceled. Go back to sleep.")
         return None
     if policy == "edit_sleep":
-        print("Open the Sleep Settings widget or edit your day template, then try again.")
+        CommandResult.fail("Open the Sleep Settings widget or edit your day template, then try again.")
         return None
     return policy
 
@@ -1908,7 +1909,7 @@ def run(args, properties):
 
             _print_legacy_scheduler_archived(LEGACY_KAIROS_ARCHIVE_PATH)
         except Exception as e:
-            print(f"[Kairos] Shadow run failed: {e}")
+            CommandResult.fail(f"[Kairos] Shadow run failed: {e}")
         return
 
     # Kairos-first activation:
@@ -1959,17 +1960,17 @@ def run(args, properties):
         # - `today inject <name> at HH:MM` => hard inject (pinned)
         if args and str(args[0]).lower() == "inject":
             if len(args) < 2:
-                print("Usage: today inject <name> [at <HH:MM>] [type:<type>] [force:true|false] [override_anchor:true|false]")
+                CommandResult.fail("Usage: today inject <name> [at <HH:MM>] [type:<type>] [force:true|false] [override_anchor:true|false]")
                 return
             item_name = str(args[1]).strip()
             if not item_name:
-                print("Usage: today inject <name> [at <HH:MM>] [type:<type>] [force:true|false] [override_anchor:true|false]")
+                CommandResult.fail("Usage: today inject <name> [at <HH:MM>] [type:<type>] [force:true|false] [override_anchor:true|false]")
                 return
             time_str = None
             mode = "soft"
             if len(args) >= 4:
                 if str(args[2]).lower() != "at":
-                    print("Usage: today inject <name> [at <HH:MM>] [type:<type>] [force:true|false] [override_anchor:true|false]")
+                    CommandResult.fail("Usage: today inject <name> [at <HH:MM>] [type:<type>] [force:true|false] [override_anchor:true|false]")
                     return
                 time_str = str(args[3]).strip()
                 mode = "hard"
@@ -3077,7 +3078,7 @@ def run(args, properties):
                 _print_legacy_scheduler_archived(LEGACY_KAIROS_ARCHIVE_PATH)
                 return
             except Exception as e:
-                print(f"[Kairos] Active scheduling failed: {e}")
+                CommandResult.fail(f"[Kairos] Active scheduling failed: {e}")
                 return
         else:
             # Reuse existing persisted schedule if no reschedule requested.
@@ -3085,7 +3086,7 @@ def run(args, properties):
                 with open(schedule_path, 'r', encoding='utf-8') as f:
                     resolved_schedule = yaml.safe_load(f) or []
             except Exception as e:
-                print(f"Failed loading schedule at {schedule_path}: {e}")
+                CommandResult.fail(f"Failed loading schedule at {schedule_path}: {e}")
                 return
             # Kairos v2 saves a runtime payload ({kind, items, schedule, ...}) rather
             # than a bare list of blocks; display works on the list of blocks.
@@ -3126,7 +3127,7 @@ def run(args, properties):
     if args and args[0] == "inject":
         # usage: today inject <name> at <HH:MM> [type:<type>]
         if len(args) < 4 or args[2].lower() != "at":
-             print("Usage: today inject <name> at <HH:MM> [type:<type>]")
+             CommandResult.fail("Usage: today inject <name> at <HH:MM> [type:<type>]")
              return
 
         item_name = args[1]

@@ -4,6 +4,7 @@ from datetime import datetime
 from modules.scheduler import status_current_path, status_history_path_for_date
 from modules import status_utils
 from modules import variables as Variables
+from modules import command_result as CommandResult
 
 def run(args, properties):
     status_file_path = status_current_path()
@@ -46,11 +47,11 @@ def run(args, properties):
     value = properties[indicator]
     indicator_key = status_utils.status_slug(indicator)
     if not indicator_key:
-        print("? Error: Invalid status indicator.")
+        CommandResult.fail("Invalid status indicator.")
         return
     normalized_value, err = status_utils.canonicalize_status_value(indicator_key, value)
     if err:
-        print(f"? {err}")
+        CommandResult.fail(err)
         return
 
     try:

@@ -6633,11 +6633,13 @@ _CONSOLE_WORKER_THREAD = None
 
 def _run_console_command_in_process(command_name, args_list, properties=None):
     from modules import console as ConsoleModule  # type: ignore
+    from modules import command_result as CommandResult  # type: ignore
 
     old_out, old_err = sys.stdout, sys.stderr
     out_buf, err_buf = io.StringIO(), io.StringIO()
     sys.stdout, sys.stderr = out_buf, err_buf
     ok = True
+    CommandResult.begin()
     try:
         ConsoleModule.run_command(command_name, args_list, properties or {})
     except Exception as e:
@@ -6645,7 +6647,15 @@ def _run_console_command_in_process(command_name, args_list, properties=None):
         print(f"Error: {e}")
     finally:
         sys.stdout, sys.stderr = old_out, old_err
-    return ok, out_buf.getvalue().strip(), err_buf.getvalue().strip()
+    out, err = out_buf.getvalue().strip(), err_buf.getvalue().strip()
+    # Issue 23: a command that printed its failure is not "ok". The reason goes
+    # into stderr, which every caller already shows (Home: the first line).
+    done, reason = CommandResult.outcome(out)
+    if ok and not done:
+        ok = False
+    if not ok and reason and reason not in err:
+        err = f"{reason}\n{err}".strip()
+    return ok, out, err
 
 
 def _console_command_worker():
@@ -6739,8 +6749,20 @@ def run_console_command(command_name, args_list, properties=None):
         proc = subprocess.Popen([sys.executable, os.path.join(ROOT_DIR, 'modules', 'console.py'), cmdline],
                                 cwd=ROOT_DIR, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         out, err = proc.communicate(timeout=30)
+        out, err = (out or '').strip(), (err or '').strip()
         ok = proc.returncode == 0
-        return ok, (out or '').strip(), (err or '').strip()
+        # Issue 23: the console exits 1 when a command records a failure; the
+        # last printed line is the safety net for commands that only print.
+        try:
+            from modules import command_result as CommandResult  # type: ignore
+            reason = CommandResult.last_line_failure(out)
+        except Exception:
+            reason = None
+        if reason:
+            ok = False
+            if reason not in err:
+                err = f"{reason}\n{err}".strip()
+        return ok, out, err
 
 
 def _prepare_sleep_gate(command_name, args_list, properties=None):

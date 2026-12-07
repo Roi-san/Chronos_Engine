@@ -3,6 +3,7 @@ import math
 from datetime import datetime, timedelta
 
 from modules.console import invoke_command
+from modules import command_result as CommandResult
 from modules.scheduler import USER_DIR, extract_schedule_items, load_schedule_payload_for_date, load_schedule_plan_for_date, schedule_path_for_date
 from modules.scheduler.sleep_gate import (
     SLEEP_POLICY_OPTIONS,
@@ -44,10 +45,15 @@ def _start_day(properties):
         props["sleep_policy"] = policy
 
     print("▶ Building today's schedule...")
+    failures_before = len(CommandResult.failures())
     try:
         invoke_command("today", ["reschedule"], props)
     except Exception as exc:
-        print(f"Error running 'today reschedule': {exc}")
+        CommandResult.fail(f"Error running 'today reschedule': {exc}")
+        return
+    # Planning recorded a failure (issue 23): do not start the timer on an
+    # old or missing plan as if today's had been made.
+    if len(CommandResult.failures()) > failures_before:
         return
 
     settings = _load_timer_settings()
@@ -58,7 +64,7 @@ def _start_day(properties):
         confirm_completion = True
     queue = load_schedule_plan_for_date(datetime.now(), min_minutes=min_minutes, now_dt=datetime.now())
     if not queue.get("blocks"):
-        print(f"No runnable blocks found (min duration {min_minutes} minutes).")
+        CommandResult.fail(f"No runnable blocks found (min duration {min_minutes} minutes).")
         return
 
     try:
@@ -68,7 +74,7 @@ def _start_day(properties):
             confirm_completion=bool(confirm_completion),
         )
     except Exception as exc:
-        print(f"Timer error: {exc}")
+        CommandResult.fail(f"Timer error: {exc}")
         return
 
     focus_count = sum(1 for b in queue["blocks"] if not b.get("is_buffer"))
@@ -345,7 +351,7 @@ def _prompt_sleep_policy(interrupt):
     except EOFError:
         raw = ""
     if not raw:
-        print("Start day canceled.")
+        CommandResult.fail("Start day canceled.")
         return None
     policy = None
     if raw.isdigit():
@@ -355,13 +361,13 @@ def _prompt_sleep_policy(interrupt):
     if not policy:
         policy = normalize_sleep_policy(raw)
     if not policy:
-        print("Unrecognized choice. Start day canceled.")
+        CommandResult.fail("Unrecognized choice. Start day canceled.")
         return None
     if policy == "go_back_to_sleep":
-        print("Start day canceled. Go back to sleep.")
+        CommandResult.fail("Start day canceled. Go back to sleep.")
         return None
     if policy == "edit_sleep":
-        print("Open the Sleep Settings widget or edit your day template, then try again.")
+        CommandResult.fail("Open the Sleep Settings widget or edit your day template, then try again.")
         return None
     return policy
 

@@ -1,4 +1,5 @@
 from modules.timer import main as Timer
+from modules import command_result as CommandResult
 
 
 def run(args, properties):
@@ -104,7 +105,7 @@ def run(args, properties):
             name = args[2]
             cfg = Timer.profiles_view(name)
             if not cfg:
-                print(f"Profile '{name}' not found.")
+                CommandResult.fail(f"Profile '{name}' not found.")
             else:
                 print(cfg)
             return

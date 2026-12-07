@@ -14,6 +14,7 @@ from datetime import datetime
 from modules.scheduler import get_flattened_schedule, build_block_key, schedule_path_for_date, load_schedule_payload_for_date
 from commands.today import load_completion_payload
 from modules import quality_utils
+from modules import command_result as CommandResult
 from utilities.completion_effects import run_completion_effects
 from utilities import routine_steps as RoutineSteps
 
@@ -90,10 +91,16 @@ def run(args, properties):
     # Merge into incoming properties (CLI may pass empty by default)
     properties = {**properties, **cmd_props}
 
+    # Completing something that does not exist used to run every follow-up
+    # anyway (points, the day's log) and report success (issue 23).
+    if not read_item_data(item_type, item_name):
+        CommandResult.fail(f"{item_type.capitalize()} '{item_name}' does not exist.")
+        return
+
     quality_raw = properties.get("quality")
     quality, err = quality_utils.canonicalize_quality(quality_raw)
     if err:
-        print(err)
+        CommandResult.fail(err)
         return
 
     count_as_completion = True
