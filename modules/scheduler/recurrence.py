@@ -149,67 +149,26 @@ def next_streak(streak: Any, last_done: Any, done: Any, frequency: Any, *,
     The streak after a completion on `done`, when the last one was on `last_done`
     with a streak of `streak` (issue 30, 2026-12-07; the D2 design's follow-up).
 
-    A streak counts turns done in a row, in the item's own rhythm: days for a
-    daily item (and for one with no or an unknown frequency, as before), weeks
-    for a weekly one, months for a monthly one, quarters, years, and for
-    "monday, thursday" the listed days (done late, on a Friday, it still counts
-    for Thursday). Done again in the same turn: the streak stays. The turn right
-    after the last one: one more. Otherwise it starts again at 1.
-    Skipped turns are stepped over (issue 63, the pilot 2026-12-07: "the slightly
-    forgiving way"): a turn with a day in `skipped_days` (a Skip logged and not
-    done) neither adds to the streak nor breaks it; a turn with nothing logged
-    still breaks it. Before issue 63 a skipped turn ended a streak.
-    `skipped_days`: the days a Skip is logged for this item; None reads them from
-    the day logs (`skipped_days_for`, which honours `skip_breaks_streak`) when
-    `name` is given; with neither, no day was skipped.
-    Every writer of `current_streak` uses this (routine_steps.record_history,
-    tracking.mark_complete, the habit module).
+    Since issue 64 (2026-12-08) this is `streak_at` on a history of just those
+    two days, so it follows the same rule: turns in the item's own rhythm,
+    skipped turns stepped over (#63), and one free day for a daily item or one
+    on listed weekdays (#64). Before issue 64 a turn with nothing logged ended a
+    streak, and before issue 63 a skipped turn did too.
+    `skipped_days`: the days a Skip is logged for this item; None reads the day
+    logs when `name` is given. The writers (routine_steps.record_history,
+    tracking.mark_complete, the habit module) call `streak_after_done`, which
+    knows the whole history.
     """
     day = Periods.parse_day(done)
     last = Periods.parse_day(last_done)
-    try:
-        streak = int(streak or 0)
-    except (TypeError, ValueError):
-        streak = 0
     if day is None or last is None:
         return 1
-    info = parse_frequency(frequency)
-    if info["rhythm"] not in ("period", "weekdays"):
-        info = {"rhythm": "daily"}
-    turn, last_turn = _turn_of(day, info), _turn_of(last, info)
-    if turn == last_turn:
-        return max(streak, 1)
-    if _turn_before(turn, info) == last_turn:
-        return streak + 1
-    if skipped_days is None and name:
-        skipped_days = skipped_days_for(name, last, day)
-    if _only_skips_between(last_turn, turn, info, skipped_days):
-        return streak + 1
-    return 1
+    item = {"name": name, "frequency": frequency, "current_streak": streak,
+            "last_completed": last.isoformat(), "completion_dates": [last.isoformat(), day.isoformat()]}
+    return streak_at(item, max(day, last), skipped_days=skipped_days)
 
 
-def _only_skips_between(last_turn: date, turn: date, info: Dict[str, Any], skipped_days: Optional[Iterable[Any]]) -> bool:
-    """True when every turn after `last_turn` and before `turn` had a Skip (issue 63)."""
-    skipped_turns = set()
-    for value in skipped_days or ():
-        day = Periods.parse_day(value)
-        if day is not None:
-            skipped_turns.add(_turn_of(day, info))
-    if not skipped_turns:
-        return False
-    step = _turn_before(turn, info)
-    for _ in range(400):   # a bound, never reached by a real history
-        if step == last_turn:
-            return True
-        if step < last_turn or step not in skipped_turns:
-            return False
-        step = _turn_before(step, info)
-    return False
-
-
-def skip_breaks_streak(user_dir: Optional[str] = None) -> bool:
-    """`skip_breaks_streak` in scheduling_settings.yml (issue 63): True brings back
-    the strict way, where a Skip ends a streak. Default False."""
+def _streak_settings(user_dir: Optional[str] = None) -> Dict[str, Any]:
     if user_dir is None:
         from modules import item_manager as ItemManager
         user_dir = ItemManager.USER_DIR
@@ -218,11 +177,29 @@ def skip_breaks_streak(user_dir: Optional[str] = None) -> bool:
         with open(path, "r", encoding="utf-8") as handle:
             settings = Periods._load_yaml_text(handle.read()) or {}
     except Exception:
-        return False
-    value = settings.get("skip_breaks_streak") if isinstance(settings, dict) else None
+        return {}
+    return settings if isinstance(settings, dict) else {}
+
+
+def _setting_on(settings: Dict[str, Any], key: str, default: bool) -> bool:
+    value = settings.get(key, default)
+    if value is None:
+        return default
     if isinstance(value, str):
         return value.strip().lower() in ("true", "yes", "on", "1")
     return bool(value)
+
+
+def skip_breaks_streak(user_dir: Optional[str] = None) -> bool:
+    """`skip_breaks_streak` in scheduling_settings.yml (issue 63): True brings back
+    the strict way, where a Skip ends a streak. Default False."""
+    return _setting_on(_streak_settings(user_dir), "skip_breaks_streak", False)
+
+
+def streak_free_day(user_dir: Optional[str] = None) -> bool:
+    """`streak_free_day` in scheduling_settings.yml (issue 64): False turns the
+    free day off, so one day with nothing done ends a streak. Default True."""
+    return _setting_on(_streak_settings(user_dir), "streak_free_day", True)
 
 
 def skipped_days_for(name: Any, after: Any, before: Any, user_dir: Optional[str] = None) -> List[date]:
@@ -245,49 +222,169 @@ def skipped_days_for(name: Any, after: Any, before: Any, user_dir: Optional[str]
     return sorted(day for day, names in by_date.items() if key in names)
 
 
-def live_streak(item: Dict[str, Any], today: Any = None, *, skipped_days: Optional[Iterable[Any]] = None) -> int:
+def _days_of_turn(turn: date, info: Dict[str, Any]) -> List[date]:
+    """The days whose completion would count for `turn` (see _turn_of)."""
+    if info["rhythm"] == "period":
+        start, end = Periods.period_bounds(turn, info["period"])
+        return [start + timedelta(days=i) for i in range((end - start).days + 1)]
+    if info["rhythm"] == "weekdays":
+        days = [turn]
+        for ahead in range(1, 7):
+            candidate = turn + timedelta(days=ahead)
+            if _turn_of(candidate, info) != turn:
+                break
+            days.append(candidate)
+        return days
+    return [turn]
+
+
+def _skip_logged(user_dir: str, day: date, key: str) -> bool:
+    """True when the day log of `day` has a Skip for the item named `key`."""
+    path = os.path.join(user_dir, "schedules", "completions", f"{day.isoformat()}.yml")
+    if not os.path.exists(path):
+        return False
+    return key in Periods.skipped_names_by_date(user_dir, day, day).get(day, set())
+
+
+def streak_at(item: Dict[str, Any], at: Any = None, *, skipped_days: Optional[Iterable[Any]] = None,
+              user_dir: Optional[str] = None) -> int:
     """
-    The streak as it stands today (issue 55, 2026-12-07): the stored
-    `current_streak` while its last done turn is this turn or the one before
-    (it can still go on), else 0. `current_streak` is only written at a Done,
-    so without this a habit stopped two weeks ago still showed its old streak.
-    The last done day is `last_completed`, else the latest `completion_dates`;
-    with neither, nothing says the streak broke and the stored number stays.
-    Turns skipped since then are stepped over (issue 63, as in next_streak):
-    `skipped_days`, else read from the day logs by the item's name, only when
-    the plain rule would call it broken.
-    Readers: the Habit Tracker (`/api/habits`), the habit's info, reviews,
-    trends and achievements.
+    An item's streak on the day `at` (default today), counted from its history
+    (issue 64, decided by the pilot 2026-12-08). The one rule for streaks: the
+    writers (`streak_after_done`) and the readers (`live_streak`) use it.
+
+    Walking forward over the item's turns (days for a daily item or one with no
+    or an unknown frequency, weeks for a weekly one, the listed days for
+    "monday, thursday"; issue 30), from its first completion to `at`:
+    - a turn done (a day in `completion_dates` or `last_completed`): one more;
+    - a turn skipped and not done (a Skip in the day logs, or in
+      `skipped_days`): neither adds nor breaks (issue 63); with
+      `skip_breaks_streak` on it breaks;
+    - a turn with nothing done and no Skip (nothing logged, or "missed"): for a
+      daily item or one on listed weekdays this is the free day (issue 64): it
+      neither adds nor breaks, at most once in any 7 days (the pilot: "one per 7
+      days"), so two in a row break it. A weekly to yearly item gets no free
+      turn. `streak_free_day: false` turns the free day off;
+    - the turn of `at` while not done is still open and changes nothing.
+    The stored `current_streak` is the streak at `last_completed`: there the
+    count becomes at least that number, so a number set by hand, or kept from
+    before the history was, holds while no break follows it.
+    With no dates at all the stored number is returned as it is. Since it is
+    counted from the history, a day logged later (the check-in, up to 7 days
+    back) mends a streak.
     """
     if not isinstance(item, dict):
         return 0
     try:
-        streak = int(item.get("current_streak") or 0)
+        stored = int(item.get("current_streak") or 0)
     except (TypeError, ValueError):
-        return 0
-    if streak <= 0:
-        return 0
+        stored = 0
+    raw_dates = item.get("completion_dates")
+    dates = [Periods.parse_day(v) for v in (raw_dates if isinstance(raw_dates, list) else [])]
     last = Periods.parse_day(item.get("last_completed"))
-    if last is None:
-        days = [Periods.parse_day(d) for d in item.get("completion_dates") or []]
-        days = [d for d in days if d is not None]
-        last = max(days) if days else None
-    if last is None:
-        return streak
-    day = Periods.parse_day(today) if today is not None else date.today()
+    done_days = {day for day in dates if day is not None}
+    if last is not None:
+        done_days.add(last)
+    elif done_days:
+        last = max(done_days)
+    if not done_days:
+        return max(stored, 0)
+    if not isinstance(raw_dates, list) or not raw_dates:
+        if stored <= 0:
+            return 0
+    day = Periods.parse_day(at) if at is not None else date.today()
     if day is None:
-        return streak
+        return max(stored, 0)
+
     info = parse_frequency(item.get("frequency"))
     if info["rhythm"] not in ("period", "weekdays"):
         info = {"rhythm": "daily"}
-    turn, last_turn = _turn_of(day, info), _turn_of(last, info)
-    if last_turn >= turn or _turn_before(turn, info) == last_turn:
-        return streak
-    if skipped_days is None:
-        skipped_days = skipped_days_for(item.get("name"), last, day)
-    if _only_skips_between(last_turn, turn, info, skipped_days):
-        return streak
-    return 0
+    if user_dir is None:
+        from modules import item_manager as ItemManager
+        user_dir = ItemManager.USER_DIR
+    settings = _streak_settings(user_dir)
+    strict = _setting_on(settings, "skip_breaks_streak", False)
+    free_ok = info["rhythm"] in ("daily", "weekdays") and _setting_on(settings, "streak_free_day", True)
+    key = _token(item.get("name"))
+    if skipped_days is not None:
+        given = {_turn_of(d, info) for d in (Periods.parse_day(v) for v in skipped_days) if d is not None}
+        is_skipped = lambda turn: turn in given  # noqa: E731
+        strict = False
+    else:
+        is_skipped = lambda turn: bool(key) and any(  # noqa: E731
+            _skip_logged(user_dir, d, key) for d in _days_of_turn(turn, info) if d <= day)
+
+    done_turns = {_turn_of(d, info) for d in done_days if d <= day}
+    if not done_turns:
+        return 0
+    turns = [_turn_of(day, info)]
+    first = min(done_turns)
+    for _ in range(5000):   # a bound, far above a real history
+        before = _turn_before(turns[-1], info)
+        if before < first:
+            break
+        turns.append(before)
+    turns.reverse()
+    last_turn = _turn_of(last, info) if last is not None else None
+    current = turns[-1]
+
+    streak = 0
+    free_used: Optional[date] = None
+    for turn in turns:
+        if turn in done_turns:
+            streak += 1
+        elif turn == current:
+            pass   # still open
+        elif streak <= 0:
+            free_used = None
+        elif is_skipped(turn):
+            if strict:
+                streak, free_used = 0, None
+        elif free_ok and (free_used is None or (turn - free_used).days >= 7):
+            free_used = turn
+        else:
+            streak, free_used = 0, None
+        if turn == last_turn and stored > streak and turn in done_turns:
+            streak = stored
+    return streak
+
+
+def streak_after_done(item: Dict[str, Any], done: Any, *, name: Any = None) -> int:
+    """
+    The streak to store after a completion on `done` (issue 64): `item` already
+    has `done` in its `completion_dates`, and still its old `current_streak` and
+    `last_completed`. Counted at the latest completion, so a day logged later
+    than it happened (an older date) mends the streak instead of being history
+    only. Used by every writer: routine_steps.record_history,
+    tracking.mark_complete, the habit module.
+    """
+    if not isinstance(item, dict):
+        return 1
+    data = dict(item)
+    if name and not data.get("name"):
+        data["name"] = name
+    day = Periods.parse_day(done)
+    last = Periods.parse_day(data.get("last_completed"))
+    dates = [Periods.parse_day(v) for v in (data.get("completion_dates") or [])]
+    candidates = [d for d in dates + [day, last] if d is not None]
+    if not candidates:
+        return 1
+    if day is not None and day.isoformat() not in [str(v) for v in (data.get("completion_dates") or [])]:
+        data["completion_dates"] = list(data.get("completion_dates") or []) + [day.isoformat()]
+    return max(streak_at(data, max(candidates)), 1)
+
+
+def live_streak(item: Dict[str, Any], today: Any = None, *, skipped_days: Optional[Iterable[Any]] = None) -> int:
+    """
+    The streak as it stands today (issue 55, 2026-12-07): 0 once broken, since
+    `current_streak` is only written at a Done and a habit stopped two weeks ago
+    still showed its old streak. Since issue 64 (2026-12-08) it is `streak_at`
+    today: counted from the history, skipped turns stepped over (#63), one free
+    day for a daily item (#64), today's turn still open.
+    Readers: the Habit Tracker (`/api/habits`), the habit's info, reviews,
+    trends and achievements.
+    """
+    return streak_at(item, today, skipped_days=skipped_days)
 
 
 # ----------------------------------------------------------------- its turn

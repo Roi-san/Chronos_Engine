@@ -216,7 +216,9 @@ class StreaksCountTurns(unittest.TestCase):
 
     def test_daily_as_before(self):
         self.assertEqual(self.streak("daily", ["2026-04-14", "2026-04-15", "2026-04-16"]), 3)
-        self.assertEqual(self.streak("daily", ["2026-04-14", "2026-04-16"]), 1)
+        # One day with nothing is the free day (issue 64, changed 2026-12-08; was 1); two break it.
+        self.assertEqual(self.streak("daily", ["2026-04-14", "2026-04-16"]), 2)
+        self.assertEqual(self.streak("daily", ["2026-04-13", "2026-04-16"]), 1)
         self.assertEqual(self.streak("daily", ["2026-04-16", "2026-04-16"]), 1)
 
     def test_weekly_counts_weeks(self):
@@ -238,11 +240,15 @@ class StreaksCountTurns(unittest.TestCase):
         # Monday and Thursday: Mon 13, Thu 16, Mon 20 April in a row; late on Fri 17 still counts for Thursday.
         self.assertEqual(self.streak("monday, thursday", ["2026-04-13", "2026-04-16", "2026-04-20"]), 3)
         self.assertEqual(self.streak("monday, thursday", ["2026-04-13", "2026-04-17", "2026-04-20"]), 3)
-        self.assertEqual(self.streak("monday, thursday", ["2026-04-13", "2026-04-20"]), 1)
+        # Thursday 16 missed is the free day (issue 64, changed 2026-12-08; was 1); Thu 16 and Mon 20 break it.
+        self.assertEqual(self.streak("monday, thursday", ["2026-04-13", "2026-04-20"]), 2)
+        self.assertEqual(self.streak("monday, thursday", ["2026-04-13", "2026-04-23"]), 1)
 
     def test_no_or_unknown_frequency_counts_days(self):
         self.assertEqual(self.streak(None, ["2026-04-15", "2026-04-16"]), 2)
-        self.assertEqual(self.streak("3 times a week", ["2026-04-13", "2026-04-15"]), 1)
+        # Counted as days, with the free day (issue 64, changed 2026-12-08; was 1).
+        self.assertEqual(self.streak("3 times a week", ["2026-04-13", "2026-04-15"]), 2)
+        self.assertEqual(self.streak("3 times a week", ["2026-04-13", "2026-04-16"]), 1)
 
     def test_done_on_home_keeps_a_weekly_streak(self):
         from utilities import routine_steps as RoutineSteps

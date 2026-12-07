@@ -41,8 +41,17 @@ function isAcknowledged(dateKey) {
   return String(st.ackDate || '') === String(dateKey || '');
 }
 
-async function fetchCheckin() {
-  const resp = await fetch(`${apiBase()}/api/yesterday/checkin`);
+// Issue 64 (the pilot, 2026-12-08: "i should have the option to backlog check in
+// things"): the check-in can be opened for any of the last 7 days. An older day is
+// fetched without auto-miss, so looking at it changes nothing until "Apply".
+const BACKLOG_DAYS = 7;
+
+async function fetchCheckin(dateKey = '', autoMiss = true) {
+  const qs = new URLSearchParams();
+  if (dateKey) qs.set('date', dateKey);
+  if (!autoMiss) qs.set('auto_miss', 'false');
+  const query = qs.toString();
+  const resp = await fetch(`${apiBase()}/api/yesterday/checkin${query ? `?${query}` : ''}`);
   const data = await resp.json().catch(() => ({}));
   if (!resp.ok || data.ok === false) throw new Error(data?.error || `HTTP ${resp.status}`);
   return data;
@@ -86,6 +95,7 @@ function injectStyles() {
     }
     .ycheck-title { margin: 0; font-size: 19px; font-weight: 800; }
     .ycheck-meta { color: var(--chronos-text-muted, #9db0cf); font-size: 12px; }
+    .ycheck-day { color: var(--chronos-text-muted, #9db0cf); font-size: 12px; white-space: nowrap; }
     .ycheck-list {
       border: 1px solid rgba(255,255,255,0.08);
       border-radius: 10px;
@@ -191,17 +201,38 @@ function isTimeBlockRow(r) {
   return Boolean(r?.time_block) || TIME_BLOCK_TYPES.has(String(r?.type || '').toLowerCase());
 }
 
+function dayKeyMinus(dateKey, days) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateKey || ''));
+  if (!m) return '';
+  const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) - days);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
+
+function dayLabel(dateKey, index) {
+  if (index === 0) return `Yesterday (${dateKey})`;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
+  const dt = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+  const weekday = dt ? dt.toLocaleDateString(undefined, { weekday: 'long' }) : '';
+  return `${weekday} (${dateKey})`.trim();
+}
+
 function closePopup(overlay, done) {
   try { overlay.remove(); } catch {}
   done?.();
 }
 
-function buildPopup(payload, done) {
+function buildPopup(payload, done, yesterdayKey = '') {
   const overlay = document.createElement('div');
   overlay.className = 'ycheck-overlay';
   const rows = Array.isArray(payload?.rows) ? payload.rows : [];
   const schedulables = Array.isArray(payload?.schedulables) ? payload.schedulables : [];
   const dateKey = String(payload?.date || '');
+  const baseKey = String(yesterdayKey || dateKey);
+  const isYesterday = dateKey === baseKey;
+  const dayOptions = Array.from({ length: BACKLOG_DAYS }, (_, i) => dayKeyMinus(baseKey, i))
+    .filter(Boolean)
+    .map((key, i) => `<option value="${key}" ${key === dateKey ? 'selected' : ''}>${dayLabel(key, i)}</option>`)
+    .join('');
 
   const datalistId = `ycheck-schedulables-${Date.now()}`;
   const rowMarkup = (r) => {
@@ -241,11 +272,16 @@ function buildPopup(payload, done) {
     <div class="ycheck-card" role="dialog" aria-modal="true" aria-label="Yesterday check-in">
       <div class="ycheck-head">
         <div>
-          <h2 class="ycheck-title">Yesterday Check-in</h2>
-          <div class="ycheck-meta">${dateKey} | Auto-miss already applied. Change any you actually did.</div>
+          <h2 class="ycheck-title">${isYesterday ? 'Yesterday Check-in' : 'Check-in'}</h2>
+          <div class="ycheck-meta">${isYesterday
+            ? `${dateKey} | Auto-miss already applied. Change any you actually did.`
+            : `${dateKey} | Nothing changes until you apply. A day with no plan: add what you did below.`}</div>
         </div>
+        <label class="ycheck-day">Day
+          <select class="ycheck-select" data-field="day" style="width:auto; margin-left:6px;">${dayOptions}</select>
+        </label>
       </div>
-      <div class="ycheck-section-title">Scheduled yesterday</div>
+      <div class="ycheck-section-title">${isYesterday ? 'Scheduled yesterday' : 'Scheduled that day'}</div>
       <div class="ycheck-list" id="ycheckRows">${rowHtml || `<div class="ycheck-row"><div class="ycheck-sub">${timeRows.length ? 'Only time blocks were planned.' : 'No scheduled blocks found.'}</div></div>`}</div>
       ${timeHtml}
 
@@ -290,6 +326,20 @@ function buildPopup(payload, done) {
 
   addExtraRow();
 
+  // Another day (issue 64): load it and show it in place of this one.
+  overlay.querySelector('[data-field="day"]')?.addEventListener('change', async (ev) => {
+    const key = String(ev.target?.value || '');
+    if (!key || key === dateKey) return;
+    try {
+      setStatus(`Loading ${key}...`);
+      const next = await fetchCheckin(key, key === baseKey);
+      try { overlay.remove(); } catch {}
+      buildPopup(next, done, baseKey);
+    } catch (err) {
+      setStatus(`Could not load ${key}: ${err?.message || err}`, 'error');
+    }
+  });
+
   overlay.addEventListener('click', async (ev) => {
     const btn = ev.target?.closest?.('[data-action]');
     if (!btn) return;
@@ -301,7 +351,7 @@ function buildPopup(payload, done) {
     }
 
     if (action === 'dismiss') {
-      markAcknowledged(dateKey);
+      markAcknowledged(baseKey);
       closePopup(overlay, done);
       return;
     }
@@ -315,7 +365,7 @@ function buildPopup(payload, done) {
 
     if (action === 'apply') {
       try {
-        setStatus('Saving yesterday check-in...');
+        setStatus(`Saving the check-in for ${dateKey}...`);
         // Name and times go along, so a time block logged by hand (no entry yet) can be logged.
         const updates = Array.from(overlay.querySelectorAll('.ycheck-row[data-key]')).map(row => ({
           key: String(row.getAttribute('data-key') || ''),
@@ -338,7 +388,8 @@ function buildPopup(payload, done) {
         const data = await resp.json().catch(() => ({}));
         if (!resp.ok || data.ok === false) throw new Error(data?.error || `HTTP ${resp.status}`);
         setStatus('Saved.', 'success');
-        markAcknowledged(dateKey);
+        // Only yesterday's check-in stops the popup opening by itself (issue 7).
+        if (isYesterday) markAcknowledged(dateKey);
         window.setTimeout(() => closePopup(overlay, done), 200);
       } catch (err) {
         setStatus(`Save failed: ${err?.message || err}`, 'error');

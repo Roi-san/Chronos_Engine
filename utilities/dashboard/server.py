@@ -11051,12 +11051,12 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                     data["clean_current_streak"] = 0
                     action = "incident"
                 else:
-                    # Not reached since 2026-12-07 (a good habit's Done returns above); kept as it was.
-                    yesterday = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
-                    if previous_last_completed == yesterday:
-                        data["current_streak"] = int(data.get("current_streak", 0) or 0) + 1
-                    else:
-                        data["current_streak"] = 1
+                    # Not reached since 2026-12-07 (a good habit's Done returns above). Since
+                    # 2026-12-08 (issue 64) it uses the one streak rule too, instead of its own
+                    # "+1 if done yesterday" copy, so no second rule is left anywhere.
+                    from modules.scheduler import recurrence as _StreakRule
+                    data["current_streak"] = _StreakRule.streak_after_done(
+                        {**data, "last_completed": previous_last_completed}, today, name=name)
                     if int(data.get("current_streak", 0) or 0) > int(data.get("longest_streak", 0) or 0):
                         data["longest_streak"] = int(data.get("current_streak", 0) or 0)
                     action = "complete"

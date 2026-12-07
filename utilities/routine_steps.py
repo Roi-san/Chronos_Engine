@@ -159,16 +159,15 @@ def record_history(item_type: str, name: str, date_str: str, *, include_bad: boo
     dates.append(date_str)
     data["completion_dates"] = dates
     last = str(data.get("last_completed") or "")
-    if last and last > date_str:
-        # Done on an earlier day than the latest completion: history only.
-        return _write_item(item_type, name, data)
     # The streak counts turns in the item's own rhythm (issue 30, 2026-12-07):
     # weeks for a weekly habit, the listed days for "monday, thursday"; days as
-    # before for a daily one. One rule: recurrence.next_streak.
+    # before for a daily one; skips stepped over (#63), one free day (#64).
+    # Counted from the history at the latest completion (issue 64, 2026-12-08),
+    # so a day logged later than it happened (an older date, from the check-in)
+    # mends the streak. Before, an older date went into the history only.
     from modules.scheduler import recurrence as Recurrence
-    data["current_streak"] = Recurrence.next_streak(
-        data.get("current_streak"), last, date_str, data.get("frequency"), name=data.get("name") or name)
-    data["last_completed"] = date_str
+    data["current_streak"] = Recurrence.streak_after_done(data, date_str, name=name)
+    data["last_completed"] = max(last, date_str) if last else date_str
     if int(data.get("current_streak") or 0) > int(data.get("longest_streak") or 0):
         data["longest_streak"] = data["current_streak"]
     return _write_item(item_type, name, data)

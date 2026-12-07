@@ -174,11 +174,12 @@ def handle_command(command, item_type, item_name, arguments, properties):
             # Do not update positive streaks for bad habits
         else:
             # Update positive streaks for good habits
-            # Counted in the habit's own turns (issue 30, 2026-12-07): recurrence.next_streak.
+            # Counted in the habit's own turns (issue 30, 2026-12-07), from the history
+            # (issue 64, 2026-12-08): recurrence.streak_after_done, with the last
+            # completion as it was before today's.
             from modules.scheduler import recurrence as Recurrence
-            habit_data['current_streak'] = Recurrence.next_streak(
-                habit_data.get('current_streak', 0), last_completed, today, habit_data.get('frequency'),
-                name=habit_data.get('name') or item_name)
+            habit_data['current_streak'] = Recurrence.streak_after_done(
+                {**habit_data, 'last_completed': last_completed}, today, name=item_name)
             if int(habit_data.get('current_streak', 0)) > int(habit_data.get('longest_streak', 0)):
                 habit_data['longest_streak'] = habit_data['current_streak']
 

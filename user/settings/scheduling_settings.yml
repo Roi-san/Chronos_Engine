@@ -52,6 +52,15 @@ light_day_layout: balanced
 # (docs/scheduling/recurrence_design.md, "Streaks")
 # skip_breaks_streak: false
 
+# One free day (issue 64, chosen 2026-12-08): for a daily item, or one on listed
+# weekdays, a day with nothing done (the app not opened, or "missed") neither
+# adds to nor breaks its streak, at most once in any 7 days; two such days in a
+# row end it. Weekly to yearly items get no free turn. Days can be logged up to
+# 7 days back in the check-in, and the streak is counted again from the history.
+# false: one day with nothing done ends a streak (as before).
+# (docs/scheduling/recurrence_design.md, "Streaks")
+# streak_free_day: true
+
 # --- For the archived pre-Kairos scheduler (scheduling_defaults.yml) ---
 # Kairos v2 does not read these.
 # Example overrides:

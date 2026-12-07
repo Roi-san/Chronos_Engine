@@ -366,6 +366,41 @@ const DAYS = {
     say(`[today row after] ${clean(await card('Today').locator('li', { hasText: first }).first().innerText().catch(() => '(none)'))}`);
     disk(D);
   },
+  // Monday 11:30 (added for issue 64, 2026-12-08): the check-in opened by hand,
+  // Thursday 17 picked (the day the app was not opened), Stretch logged as done
+  // there. Thursday's log must have only Stretch (looking at an older day writes
+  // nothing), and Stretch's streak is counted again from its history.
+  async d9() {
+    const D = '2026-12-21';
+    await page.clock.install({ time: new Date(`${D}T11:30:00`) });
+    writeClock(`${D}T11:30:00`);
+    say('-- clock 2026-12-21 11:30 (Mon, logging Thursday)');
+    await open();
+    await closePopups();
+    await page.evaluate(() => import('/popups/yesterday_checkin/index.js?manual=1'));
+    const o = page.locator('.ycheck-overlay');
+    await o.waitFor({ state: 'visible', timeout: 10000 });
+    const days = await o.locator('[data-field="day"] option').allTextContents();
+    say(`[backlog] days offered: ${days.map(clean).join(' | ')}`);
+    await o.locator('[data-field="day"]').selectOption('2026-12-17');
+    await page.waitForFunction(() => /2026-12-17/.test(document.querySelector('.ycheck-overlay .ycheck-meta')?.textContent || ''), null, { timeout: 10000 });
+    say(`[backlog] ${clean(await o.locator('.ycheck-title').textContent())}: ${clean(await o.locator('.ycheck-meta').textContent())}`);
+    say(`[backlog] rows: ${clean(await o.locator('#ycheckRows').innerText())}`);
+    const extra = o.locator('.ycheck-extra').first();
+    await extra.locator('[data-field="type"]').selectOption('habit');
+    await extra.locator('[data-field="name"]').fill('Stretch');
+    await extra.locator('[data-field="status"]').selectOption('completed');
+    await o.locator('[data-action="apply"]').click();
+    await page.waitForTimeout(4000);
+    say(`[backlog] apply: ${clean(await page.locator('.ycheck-status').textContent().catch(() => '(closed)'))} still open: ${await o.count() > 0}`);
+    const log = path.join(EXPORT, 'user', 'schedules', 'completions', '2026-12-17.yml');
+    say(`[backlog] Thursday's log: ${fs.existsSync(log) ? clean(fs.readFileSync(log, 'utf8')).slice(0, 400) : '(none)'}`);
+    // /api/habits answers in YAML: print Stretch's entry as the Habit Tracker gets it.
+    const habits = await page.evaluate(async () => (await fetch('/api/habits')).text());
+    const entry = String(habits).split(/\n(?=\s*- )/).find((block) => /name: Stretch\b/.test(block)) || '(none)';
+    say(`[backlog] Habit Tracker, Stretch: ${clean(entry).match(/streak_current: \d+|streak_longest: \d+/g)?.join(', ') || clean(entry).slice(0, 200)}`);
+    disk(D);
+  },
 };
 
 (async () => {

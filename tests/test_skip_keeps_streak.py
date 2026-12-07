@@ -19,6 +19,10 @@ scheduling_settings.yml.
 
 Note: in the lived week Thursday had nothing logged (the app was not opened), so
 there the streak still restarts on Saturday; only a Skip is forgiven.
+Changed 2026-12-08 (issue 64, tests/test_streak_free_day.py): one day with
+nothing done (nothing logged, or "missed") is now a free day, at most one in any
+7 days, for a daily item; the expectations below that assumed one empty day
+breaks a streak are updated and say so, and two empty days still break it.
 """
 import os
 import sys
@@ -52,16 +56,22 @@ class NextStreak(unittest.TestCase):
         self.assertEqual(Recurrence.next_streak(3, MON, FRI, "daily", skipped_days=days(TUE, WED, THU)), 4)
 
     def test_a_day_with_nothing_logged_still_breaks_it(self):
-        self.assertEqual(Recurrence.next_streak(3, MON, THU, "daily", skipped_days=days(TUE)), 1)
+        # Issue 64 (changed 2026-12-08; was 1): Wednesday with nothing is the free day.
+        self.assertEqual(Recurrence.next_streak(3, MON, THU, "daily", skipped_days=days(TUE)), 4)
+        # Two days with nothing still break it.
+        self.assertEqual(Recurrence.next_streak(3, MON, FRI, "daily", skipped_days=days(TUE)), 1)
 
     def test_the_lived_week(self):
         # Done Mon-Wed (streak 3), Thursday nothing, Friday skipped, Saturday done.
-        self.assertEqual(Recurrence.next_streak(3, WED, SAT, "daily", skipped_days=days(FRI)), 1)
+        # Issue 64 (changed 2026-12-08; was 1): Thursday is the free day.
+        self.assertEqual(Recurrence.next_streak(3, WED, SAT, "daily", skipped_days=days(FRI)), 4)
         # Had Thursday been skipped too, it would go on.
         self.assertEqual(Recurrence.next_streak(3, WED, SAT, "daily", skipped_days=days(THU, FRI)), 4)
 
     def test_without_skips_as_before(self):
-        self.assertEqual(Recurrence.next_streak(3, MON, WED, "daily"), 1)
+        # Issue 64 (changed 2026-12-08; was 1): Tuesday is the free day; two empty days break it.
+        self.assertEqual(Recurrence.next_streak(3, MON, WED, "daily"), 4)
+        self.assertEqual(Recurrence.next_streak(3, MON, THU, "daily"), 1)
         self.assertEqual(Recurrence.next_streak(3, MON, TUE, "daily", skipped_days=days()), 4)
 
     def test_a_skipped_week(self):
@@ -84,7 +94,9 @@ class LiveStreak(unittest.TestCase):
         self.assertEqual(Recurrence.live_streak(self.item(MON), WED, skipped_days=days(TUE)), 3)
 
     def test_broken_by_a_day_with_nothing(self):
-        self.assertEqual(Recurrence.live_streak(self.item(MON), THU, skipped_days=days(TUE)), 0)
+        # Issue 64 (changed 2026-12-08): Wednesday is the free day, Wednesday and Thursday break it.
+        self.assertEqual(Recurrence.live_streak(self.item(MON), THU, skipped_days=days(TUE)), 3)
+        self.assertEqual(Recurrence.live_streak(self.item(MON), FRI, skipped_days=days(TUE)), 0)
 
 
 def log(user, day, entries):
@@ -126,11 +138,17 @@ class FromTheLogs(unittest.TestCase):
         self.assertEqual(self.done_on_wednesday(skip_entry("stretch"))["current_streak"], 4)
 
     def test_missed_or_nothing_breaks_it(self):
-        self.assertEqual(self.done_on_wednesday(skip_entry("Stretch", status="missed"))["current_streak"], 1)
-        self.assertEqual(self.done_on_wednesday(None)["current_streak"], 1)
+        # Issue 64 (changed 2026-12-08; was 1 for both): such a day is the free day...
+        self.assertEqual(self.done_on_wednesday(skip_entry("Stretch", status="missed"))["current_streak"], 4)
+        self.assertEqual(self.done_on_wednesday(None)["current_streak"], 4)
+        # ... and with the free day off it breaks the streak, as before.
+        off = {"streak_free_day": False}
+        self.assertEqual(self.done_on_wednesday(skip_entry("Stretch", status="missed"), off)["current_streak"], 1)
+        self.assertEqual(self.done_on_wednesday(None, off)["current_streak"], 1)
 
     def test_another_items_skip_does_not_count(self):
-        self.assertEqual(self.done_on_wednesday(skip_entry("Read"))["current_streak"], 1)
+        # With the free day off (issue 64), so that only a Skip of Stretch's own could keep it.
+        self.assertEqual(self.done_on_wednesday(skip_entry("Read"), {"streak_free_day": False})["current_streak"], 1)
 
     def test_strict_setting(self):
         self.assertEqual(self.done_on_wednesday(skip_entry("Stretch"), {"skip_breaks_streak": True})["current_streak"], 1)
@@ -140,7 +158,9 @@ class FromTheLogs(unittest.TestCase):
             log(fixture["user_dir"], TUE, skip_entry("Stretch"))
             item = {**HABIT, "last_completed": "2026-04-13"}
             self.assertEqual(Recurrence.live_streak(item, WED), 3)
-            self.assertEqual(Recurrence.live_streak(item, THU), 0)
+            # Issue 64 (changed 2026-12-08): Wednesday is the free day; Wednesday and Thursday break it.
+            self.assertEqual(Recurrence.live_streak(item, THU), 3)
+            self.assertEqual(Recurrence.live_streak(item, FRI), 0)
 
 
 class Shipped(unittest.TestCase):

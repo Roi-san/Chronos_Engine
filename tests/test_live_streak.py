@@ -38,7 +38,9 @@ class Daily(unittest.TestCase):
         self.assertEqual(Recurrence.live_streak(item(5, "2026-04-15"), THU), 5)
 
     def test_a_missed_day_breaks_it(self):
-        self.assertEqual(Recurrence.live_streak(item(5, "2026-04-14"), THU), 0)
+        # One missed day is the free day (issue 64, changed 2026-12-08; was 0); two break it.
+        self.assertEqual(Recurrence.live_streak(item(5, "2026-04-14"), THU), 5)
+        self.assertEqual(Recurrence.live_streak(item(5, "2026-04-13"), THU), 0)
         self.assertEqual(Recurrence.live_streak(item(12, "2026-04-01"), THU), 0)
 
 
