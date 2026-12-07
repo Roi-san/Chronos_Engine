@@ -173,3 +173,5 @@ All of these need one shared "which day is it" rule. The scheduler would also ne
 3. **Plan past midnight (M-L).** Kairos plans up to the bedtime (minutes past 1440), stores those times so every reader understands them (`25:30`, or a time with a day offset), and the timer, Home's "Right now", the Today and calendar widgets read them. "Before bed" then lands before the real bedtime (issue 50).
 
 Stages 1 and 2 fix the wrong-day history and the empty Home after midnight; stage 3 fixes the plan itself.
+
+**2026-12-07 18:00: postponed by the pilot.** "It's not like I do some major crazy important work past midnight, so I'll just say that my bedtime is midnight ... a future you will tackle that eventually." Checked on a copy of their template with Core Sleep at 00:00-08:30: the plan runs to 23:59, a "before bed" habit lands at 23:54-23:59, evening and daytime items as usual (`midnight_probe.py` in that session's scratchpad: same template at 02:00 for comparison). The plan above stays for when it is picked up.
