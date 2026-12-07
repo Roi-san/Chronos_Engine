@@ -164,6 +164,11 @@ function nowMinutes() {
   return d.getHours() * 60 + d.getMinutes();
 }
 
+// Today as YYYY-MM-DD in local time (toISOString is UTC: the wrong day after midnight east of UTC).
+function localISODate(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function greeting() {
   const hour = new Date().getHours();
   if (hour < 5) return 'Still up';
@@ -376,11 +381,16 @@ export function mount(el, context) {
       frequency: form.frequency?.value || '',
       period: form.period?.value || 'week',
       target: form.target?.value || '',
+      onDate: form.on_date?.value || '',
+      onTime: form.on_time?.value || '',
     };
     return act('Saving', async () => {
       if (!name) return { note: { text: 'Type what is on your mind first.', tone: 'error' } };
       if (type === 'commitment' && (!extra.target || extra.times < 1)) {
         return { note: { text: 'A commitment needs a number and the habit or task it counts, e.g. 3 per week of "Gym session".', tone: 'error' } };
+      }
+      if (type === 'appointment' && (!extra.onDate || !extra.onTime)) {
+        return { note: { text: 'An appointment needs a date and a time: Chronos keeps that time free for it.', tone: 'error' } };
       }
       const properties = {};
       // Without a duration the scheduler has nothing to place, so timed types always get one.
@@ -402,6 +412,13 @@ export function mount(el, context) {
       }
       // How often (D2). Empty = no rhythm of its own: only a goal or commitment brings it in.
       if (type === 'habit' && extra.frequency) properties.frequency = extra.frequency === 'none' ? '' : extra.frequency;
+      // An appointment is locked in place on its date at its time (issue 17, 2026-12-07).
+      // Same fields as the Clock widget writes: date, time, duration in minutes.
+      if (type === 'appointment') {
+        properties.date = extra.onDate;
+        properties.time = extra.onTime;
+        properties.duration = Number(minutes);
+      }
       if (type === 'commitment') {
         const [targetType, ...rest] = extra.target.split(':');
         properties.status = 'active';
@@ -416,6 +433,10 @@ export function mount(el, context) {
         return { note: { text: `Could not save "${name}". ${reason}`, tone: 'error' } };
       }
       state.clearDraft = true;
+      if (type === 'appointment') {
+        const today = extra.onDate === localISODate();
+        return { note: { text: `Saved appointment: ${name}, ${today ? 'today' : extra.onDate} at ${extra.onTime}. Its time is kept free${today ? '; re-plan to fit today around it' : ' on that day'}.`, tone: 'ok' } };
+      }
       return { note: { text: `Saved ${type}: ${name}${tags.length ? ` (tags: ${tags.join(', ')})` : ''}`, tone: 'ok' } };
     });
   };
@@ -670,7 +691,7 @@ export function mount(el, context) {
   // Show only the detail fields that apply to the chosen kind.
   function syncCaptureFields(form) {
     const type = form.type.value;
-    form.duration.disabled = !['task', 'habit'].includes(type);
+    form.duration.disabled = !['task', 'habit', 'appointment'].includes(type);
     form.querySelectorAll('.home-capture-more label').forEach((label) => {
       label.hidden = !(label.getAttribute('data-for') || '').split(' ').includes(type);
     });
@@ -687,7 +708,7 @@ export function mount(el, context) {
     const form = h('form', { class: 'home-capture', onsubmit: (ev) => { ev.preventDefault(); capture(form); } },
       h('input', { class: 'home-input', name: 'name', placeholder: 'What is on your mind? Add #tags if you like…', autocomplete: 'off', 'aria-label': 'What is on your mind' }),
       h('select', { class: 'home-select', name: 'type', 'aria-label': 'Kind', onchange: () => syncCaptureFields(form) },
-        [['task', 'Task'], ['habit', 'Habit'], ['goal', 'Goal'], ['commitment', 'Commitment'], ['project', 'Project'], ['note', 'Note']]
+        [['task', 'Task'], ['habit', 'Habit'], ['appointment', 'Appointment'], ['goal', 'Goal'], ['commitment', 'Commitment'], ['project', 'Project'], ['note', 'Note']]
           .filter(([value]) => !typeOff(value))
           .map(([value, label]) => h('option', { value, text: label }))),
       h('select', { class: 'home-select', name: 'duration', 'aria-label': 'How long' },
@@ -712,6 +733,10 @@ export function mount(el, context) {
               .map(([value, label]) => h('option', { value, text: label })))),
         h('label', { 'data-for': 'task habit', 'data-when': 'at' }, 'At',
           h('input', { class: 'home-input', type: 'time', name: 'at_time' })),
+        h('label', { 'data-for': 'appointment', title: 'An appointment is fixed: Chronos keeps this time free and plans around it.' }, 'On',
+          h('input', { class: 'home-input', type: 'date', name: 'on_date', value: localISODate() })),
+        h('label', { 'data-for': 'appointment' }, 'At',
+          h('input', { class: 'home-input', type: 'time', name: 'on_time' })),
         h('label', { 'data-for': 'goal' }, 'Target date',
           h('input', { class: 'home-input', type: 'date', name: 'due_date' })),
         h('label', { 'data-for': 'goal' }, 'Priority',
@@ -959,6 +984,8 @@ export function mount(el, context) {
         if (form.when) form.when.value = '';
         if (form.at_time) form.at_time.value = '';
         if (form.frequency) form.frequency.value = 'daily';
+        if (form.on_time) form.on_time.value = '';
+        if (form.on_date) form.on_date.value = localISODate();
       }
       state.clearDraft = false;
       syncCaptureFields(form);

@@ -205,6 +205,7 @@ class KairosV2Scheduler:
         self.run_pressure_relief_pipeline(state)
         self.fill_quick_wins(state)
         self.finalize_conceptual_schedule(state)
+        self._record_not_placed(state)
         self.build_timer_handoff(state)
         self._record_unreadable_files(state)
         self.persist_decision_log_artifact(state)
@@ -814,6 +815,40 @@ class KairosV2Scheduler:
                 continue
             active_anchors.append(clipped)
 
+        # Appointments and fixed library items that are on this day are locked in
+        # place like the day template's fixed blocks (issues 17, 47; the pilot
+        # 2026-11-19, D7: "appointments should be locked in place obviously").
+        # Nothing else gives way: an overlap is recorded and Home says so.
+        library_anchor_rows: List[Dict[str, Any]] = []
+        template_anchor_names = {self._normalize_token(anchor.get("name")) for anchor in authored_anchors}
+        for node, why in self._library_anchors_for(state.target_date):
+            name = str(node.get("name") or "").strip()
+            if self._normalize_token(name) in template_anchor_names:
+                continue
+            if why == "no_time":
+                library_anchor_rows.append({"name": name, "type": node.get("type"), "why": why, "placed": False})
+                continue
+            normalized = self._normalize_anchor(node, state.target_date)
+            normalized["source_rule"] = why
+            overlaps = [str(anchor.get("name")) for anchor in authored_anchors if self._anchors_overlap(anchor, normalized)]
+            authored_anchors.append(normalized)
+            clipped = self._clip_timed_surface_to_runtime_horizon(
+                normalized,
+                state,
+                duration_keys=("duration_minutes", "duration"),
+            )
+            if clipped is not None:
+                active_anchors.append(clipped)
+            library_anchor_rows.append({
+                "name": name,
+                "type": node.get("type"),
+                "why": why,
+                "start_time": normalized.get("start_time"),
+                "end_time": normalized.get("end_time"),
+                "overlaps": overlaps,
+                "placed": clipped is not None,
+            })
+
         manual_hard_injections = 0
         manual_hard_events = {
             "placed": [],
@@ -947,6 +982,8 @@ class KairosV2Scheduler:
             "anchors": active_anchors,
             "authored_anchor_count": len(authored_anchors),
             "all_anchors": authored_anchors,
+            # Appointments and fixed library items locked in today (issues 17, 47).
+            "library_anchors": library_anchor_rows,
             "manual_hard_events": manual_hard_events,
             "manual_change_events": manual_change_events,
         }
@@ -4459,6 +4496,153 @@ class KairosV2Scheduler:
         """
         status = str(node.get("status") or "").strip().lower()
         return status in {"inactive", "archived", "disabled", "paused"}
+
+    def _library_anchors_for(self, target_date: date) -> List[Tuple[Dict[str, Any], str]]:
+        """
+        Appointments and fixed library items that are on `target_date`, as
+        anchor nodes for `commit_anchor_skeleton` (issues 17, 47):
+        (node, "appointment" | "fixed_library_item" | "no_time").
+
+        - An appointment (`user/appointments`; Home's capture box and the Clock
+          widget write `date`, `time`, `duration` in minutes) is on the day of its
+          `date`. Its time is `time` or `start_time`; its length `duration`, else
+          until `end_time`, else the default item length (D1).
+        - A fixed library item (`reschedule: never`, not a sleep block, with a
+          `start_time`) is on a day when its `date` or `due_date` is that day, or
+          its `frequency` is daily or names the weekday, or it is weekly / monthly
+          and its `day:` is that day. A fixed slot does not follow you to the next
+          day the way a missed recurring item does.
+        Finished, cancelled and paused ones are left out. An appointment on the
+        day without a time comes back as "no_time" (Home says so).
+        """
+        out: List[Tuple[Dict[str, Any], str]] = []
+        target_iso = target_date.isoformat()
+
+        def closed(item: Dict[str, Any]) -> bool:
+            return self._is_inactive_status(item) or self._is_finished_one_off({**item, "frequency": None})
+
+        def length(item: Dict[str, Any]) -> Dict[str, Any]:
+            if self._coerce_minutes(item.get("duration")) or self._parse_hm(item.get("end_time")) is not None:
+                return {"duration": item.get("duration") if self._coerce_minutes(item.get("duration")) else None,
+                        "end_time": item.get("end_time")}
+            return {"duration": self._default_item_minutes(), "end_time": None}
+
+        folder = os.path.join(USER_DIR, "appointments")
+        for filename in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+            if not filename.endswith(".yml"):
+                continue
+            payload = read_template(os.path.join(folder, filename))
+            if not isinstance(payload, dict):
+                continue
+            item = lowercase_top_level_keys(payload)
+            if closed(item) or str(item.get("date") or item.get("due_date") or "").strip()[:10] != target_iso:
+                continue
+            start = str(item.get("time") or item.get("start_time") or "").strip()
+            node = {"name": str(item.get("name") or filename[:-4]).strip(), "type": "appointment",
+                    "reschedule": "never", "start_time": start, **length(item)}
+            out.append((node, "appointment" if self._parse_hm(start) is not None else "no_time"))
+
+        for item in self._iter_schedulable_library_items():
+            if not self._is_hard_anchor(item) or SleepBlocks.is_marked_sleep_block(item) or closed(item):
+                continue
+            if self._parse_hm(item.get("start_time")) is None or not self._fixed_item_is_on(item, target_date):
+                continue
+            node = {"name": str(item.get("name") or "").strip(), "type": item.get("type"),
+                    "reschedule": "never", "start_time": item.get("start_time"), **length(item)}
+            out.append((node, "fixed_library_item"))
+        return out
+
+    def _fixed_item_is_on(self, item: Dict[str, Any], target_date: date) -> bool:
+        """Whether a fixed library item is on this day (see _library_anchors_for)."""
+        target_iso = target_date.isoformat()
+        for key in ("date", "due_date"):
+            if str(item.get(key) or "").strip()[:10] == target_iso:
+                return True
+        if not item.get("frequency"):
+            return False
+        info = Recurrence.parse_frequency(item.get("frequency"))
+        if info["rhythm"] in ("daily", "weekdays"):
+            return bool(Recurrence.evaluate(info, target_date, ()).get("due"))
+        if info["rhythm"] == "period" and info.get("period") in ("week", "month"):
+            turn, _ = Recurrence.preferred_day(item.get("day"), info["period"], target_date)
+            return turn == target_date
+        return False
+
+    def _record_not_placed(self, state: KairosV2RunState) -> None:
+        """
+        What Kairos meant to plan today but could not place (issues 33, 34).
+
+        Every viable candidate that is not on the final plan, except those on it
+        another way: a member of a routine on the day template
+        (`covered_by_structure`), or a full item whose lighter version is
+        planned. `reason`: `too_long` when it is longer than every free stretch
+        the day had for flexible work (the gaps, free blocks and windows before
+        anything was placed in them), else `no_room`. `open_task_only` marks a
+        plain open task (issue 13), which Home lists more quietly.
+        Recorded in `schedule.not_placed`; Home turns it into sentences.
+        """
+        placed_names: set[str] = set()
+
+        def walk(nodes: Any) -> None:
+            for node in nodes or []:
+                if not isinstance(node, dict):
+                    continue
+                name = self._normalize_token(node.get("name"))
+                if name:
+                    placed_names.add(name)
+                walk(node.get("children"))
+
+        walk((state.schedule.get("conceptual_schedule") or {}).get("conceptual_blocks"))
+        population = state.schedule.get("day_population") if isinstance(state.schedule.get("day_population"), dict) else {}
+        covered = {str(row.get("identity") or "") for row in population.get("covered_by_structure") or [] if isinstance(row, dict)}
+        viable = list((state.schedule.get("reality_filtered_candidates") or {}).get("candidates") or [])
+        lighter_of = {
+            self._normalize_token(candidate.get("mini_of")): self._normalize_token(candidate.get("name"))
+            for candidate in viable if candidate.get("mini_of")
+        }
+
+        recovery = state.schedule.get("gap_buffer_recovery") if isinstance(state.schedule.get("gap_buffer_recovery"), dict) else {}
+        stretches = [
+            int(surface.get("duration_minutes") or 0)
+            for key in ("emergent_gaps", "explicit_free_blocks")
+            for surface in recovery.get(key) or [] if isinstance(surface, dict)
+        ]
+        stretches += [
+            int(self._coerce_minutes(window.get("duration")) or 0)
+            for window in population.get("active_window_nodes") or [] if isinstance(window, dict)
+        ]
+        # Helper windows (a "Due Window") are cut out of a gap before the gaps are
+        # recorded; each keeps the gap it came from.
+        helpers = state.schedule.get("runtime_helper_windows") if isinstance(state.schedule.get("runtime_helper_windows"), dict) else {}
+        for window in helpers.get("windows") or []:
+            start = self._parse_hm(window.get("source_gap_start_time")) if isinstance(window, dict) else None
+            end = self._parse_hm(window.get("source_gap_end_time")) if isinstance(window, dict) else None
+            if start is not None and end is not None and end > start:
+                stretches.append(end - start)
+        longest = max(stretches) if stretches else 0
+
+        rows: List[Dict[str, Any]] = []
+        seen: set[str] = set()
+        for candidate in viable:
+            identity = str(candidate.get("identity") or "")
+            name = self._normalize_token(candidate.get("name"))
+            if not name or identity in seen or identity in covered or name in placed_names:
+                continue
+            lighter = {self._normalize_token(candidate.get("mini_variant")), lighter_of.get(name, "")} - {""}
+            if lighter & placed_names:
+                continue
+            seen.add(identity)
+            minutes = int(self._coerce_minutes(candidate.get("duration")) or 0)
+            rows.append({
+                "name": str(candidate.get("name") or "").strip(),
+                "identity": identity,
+                "type": candidate.get("type"),
+                "minutes": minutes,
+                "reason": "too_long" if minutes > longest else "no_room",
+                "open_task_only": self._is_open_task_only(candidate),
+                "reasons": list(candidate.get("reasons") or []),
+            })
+        state.schedule["not_placed"] = {"longest_free_minutes": longest, "items": rows}
 
     def _is_open_task(self, node: Dict[str, Any]) -> bool:
         """

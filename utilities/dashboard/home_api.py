@@ -259,6 +259,58 @@ def plan_notes(meta):
     for row in meta.get("unreadable_files") or []:
         if isinstance(row, dict) and row.get("file"):
             notes.append(f"Skipped {row['file']}: Chronos could not read it ({row.get('error') or 'unknown error'}). Fix or remove the file.")
+    # Appointments and fixed library items locked in today (issues 17, 47):
+    # one without a time, or one overlapping another fixed block.
+    skeleton = meta.get("anchor_skeleton") if isinstance(meta.get("anchor_skeleton"), dict) else {}
+    for row in skeleton.get("library_anchors") or []:
+        if not isinstance(row, dict) or not row.get("name"):
+            continue
+        if row.get("why") == "no_time":
+            notes.append(f"{row['name']} is today but has no time, so it is not on the plan. Give it a time.")
+        elif row.get("overlaps"):
+            notes.append(f"{row['name']} ({row.get('start_time')}-{row.get('end_time')}) overlaps {', '.join(row['overlaps'])}. "
+                         "Both are fixed, so decide which one gives way.")
+    notes.extend(not_placed_notes(meta.get("not_placed")))
+    return notes
+
+
+def _span(minutes):
+    """40 -> "40m", 120 -> "2h", 90 -> "1h 30m"."""
+    minutes = int(minutes or 0)
+    hours, rest = divmod(minutes, 60)
+    if not hours:
+        return f"{rest}m"
+    return f"{hours}h" + (f" {rest}m" if rest else "")
+
+
+def _names(names, limit=5):
+    shown = ", ".join(names[:limit])
+    return shown + (f" and {len(names) - limit} more" if len(names) > limit else "")
+
+
+def not_placed_notes(record):
+    """
+    What Kairos could not fit today (`schedule.not_placed`, issues 33 and 34):
+    too long for any free stretch (split it), no room left for something that
+    had a reason to be today, and plain open tasks waiting for free time (issue
+    13), which get one quiet line.
+    """
+    if not isinstance(record, dict):
+        return []
+    rows = [row for row in record.get("items") or [] if isinstance(row, dict) and row.get("name")]
+    notes = []
+    too_long = [row for row in rows if row.get("reason") == "too_long"]
+    if too_long:
+        items = ", ".join(f"{row['name']} ({_span(row.get('minutes'))})" for row in too_long)
+        notes.append(f"Too long for any free time today (the longest free stretch is {_span(record.get('longest_free_minutes'))}): "
+                     f"{items}. Split it into smaller tasks, or make room.")
+    missed = [row["name"] for row in rows if row.get("reason") != "too_long" and not row.get("open_task_only")]
+    if missed:
+        notes.append(f"Didn't fit today: {_names(missed)}.")
+    waiting = sorted((row["name"] for row in rows if row.get("reason") != "too_long" and row.get("open_task_only")), key=str.lower)
+    if waiting:
+        count = f"{len(waiting)} task{'s' if len(waiting) != 1 else ''}"
+        notes.append(f"Waiting for free time: {count} ({_names(waiting)}).")
     return notes
 
 

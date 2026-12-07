@@ -1,6 +1,6 @@
 Name: New Appointment
 Description: A new appointment.
-Date: "{{tomorrow}}"
-Time: "09:00"
+# No Date or Time: since 2026-12-07 Kairos locks an appointment in place on its date at its time
+# (issue 17), so a made-up "tomorrow at 09:00" would block a real hour. Until then they were Date: "{{tomorrow}}", Time: "09:00".
 Location: ""
 Type: appointment
