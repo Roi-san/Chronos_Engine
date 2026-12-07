@@ -109,6 +109,14 @@ BREATHING_ROOM_DEFAULT_INTERVAL_MINUTES = 45
 # planned, listed on Home). `missed_slot_window_minutes` in
 # scheduling_settings.yml, or `late_window` on the item. docs/scheduling/missed_slots.md
 MISSED_SLOT_DEFAULT_WINDOW_MINUTES = 180
+# How a light day is laid out (decision D3, the pilot 2026-12-07: "Balanced"):
+# `light_day_layout` in scheduling_settings.yml: packed (the default without the
+# setting: as before), balanced (the first item starts now, spare time shared
+# out between items, at most LIGHT_DAY_DEFAULT_MAX_GAP_MINUTES between two),
+# spread (spare time shared evenly, no cap). The shipped settings say balanced.
+# docs/scheduling/gaps_and_breathing_room.md, "Light days (decided)".
+LIGHT_DAY_LAYOUTS = ("packed", "balanced", "spread")
+LIGHT_DAY_DEFAULT_MAX_GAP_MINUTES = 30
 # Template blocks that are time, not a to-do: once passed they simply go.
 TIME_BLOCK_TYPES = {"timeblock", "time_block", "block", "anchor", "buffer", "break", "free", "sleep"}
 # Items without a length (decision D1, docs/scheduling/item_lengths.md). Kairos
@@ -7230,6 +7238,17 @@ class KairosV2Scheduler:
             "interval_minutes": BREATHING_ROOM_DEFAULT_INTERVAL_MINUTES if interval is None else int(interval),
         }
 
+    def _light_day_settings(self, state: KairosV2RunState) -> Tuple[str, int]:
+        """(layout, max minutes between two items) for light days (D3); unknown values: packed."""
+        settings = (state.gathered.get("settings") or {}).get("scheduling_settings") or {}
+        if not isinstance(settings, dict):
+            settings = {}
+        layout = str(settings.get("light_day_layout") or "packed").strip().lower()
+        if layout not in LIGHT_DAY_LAYOUTS:
+            layout = "packed"
+        cap = self._coerce_minutes(settings.get("light_day_max_gap_minutes"))
+        return layout, (LIGHT_DAY_DEFAULT_MAX_GAP_MINUTES if cap is None else max(0, int(cap)))
+
     def _apply_breathing_room(self, blocks: List[Dict[str, Any]], state: KairosV2RunState) -> List[Dict[str, Any]]:
         """
         Leave breathing room around placed work, using only slack the day already has.
@@ -7250,10 +7269,15 @@ class KairosV2Scheduler:
         settings = self._breathing_room_settings(state)
         margin = int(settings["minutes"])
         interval = int(settings["interval_minutes"])
+        layout, max_gap = self._light_day_settings(state)
         record: Dict[str, Any] = {
             "minutes": margin,
             "interval_minutes": interval,
             "source": "buffer_settings.global_dynamic_buffer" if margin > 0 else "off",
+            # How spare time is laid out (D3): packed / balanced / spread.
+            "layout": layout,
+            "max_gap_minutes": max_gap,
+            "spare_shared_minutes": 0,
             # Margins inserted after a fixed block or between items (they move work later).
             "margins_added": 0,
             # Margins kept free before a fixed block (nothing moves for these).
@@ -7261,7 +7285,7 @@ class KairosV2Scheduler:
             "items_moved": 0,
         }
         state.schedule["breathing_room"] = record
-        if margin <= 0:
+        if margin <= 0 and layout == "packed":
             return blocks
 
         def kind_of(block: Dict[str, Any]) -> str:
@@ -7294,7 +7318,7 @@ class KairosV2Scheduler:
                 continue
             spaced = self._space_items(
                 [deepcopy(child) for child in children], start, end, margin, interval,
-                after_block=False, before_block=False, record=record,
+                after_block=False, before_block=False, record=record, layout=layout, max_gap=max_gap,
             )
             if spaced is not None:
                 block["children"] = spaced
@@ -7343,6 +7367,7 @@ class KairosV2Scheduler:
             spaced = self._space_items(
                 [row[2] for row in members], segment_start, segment_end, margin, interval,
                 after_block=segment["after_block"], before_block=segment["before_block"], record=record,
+                layout=layout, max_gap=max_gap,
             )
             if spaced is None:
                 continue
@@ -7375,6 +7400,8 @@ class KairosV2Scheduler:
         after_block: bool,
         before_block: bool,
         record: Dict[str, Any],
+        layout: str = "packed",
+        max_gap: int = LIGHT_DAY_DEFAULT_MAX_GAP_MINUTES,
     ) -> Optional[List[Dict[str, Any]]]:
         """
         Re-lay `items` (in order) inside [start, end] with breathing room, or None to leave them.
@@ -7383,6 +7410,12 @@ class KairosV2Scheduler:
         one), between two items once `interval` minutes of work have run without
         a break, and before a fixed block (when one follows). Only whole margins
         are added, and only from the stretch's slack.
+
+        Then the light-day layout (D3) shares what slack is left: balanced adds
+        to each gap between two items up to `max_gap` minutes in all (breathing
+        room included), spread shares it evenly between the items and the end
+        of the stretch; packed leaves it at the end. The first item keeps its
+        start (now, or after its margin), nothing passes `end`.
         """
         durations = []
         for item in items:
@@ -7422,11 +7455,25 @@ class KairosV2Scheduler:
                 budget -= margin
                 record["margins_added"] += 1
 
+        extra = [0] * len(items)
+        if len(items) >= 2 and budget > 0:
+            if layout == "balanced":
+                share = budget // (len(items) - 1)
+                for index in range(1, len(items)):
+                    existing = margin if index in allocated else 0
+                    extra[index] = max(0, min(int(max_gap) - existing, share))
+            elif layout == "spread":
+                share = budget // len(items)
+                for index in range(1, len(items)):
+                    extra[index] = share
+        record["spare_shared_minutes"] = int(record.get("spare_shared_minutes") or 0) + sum(extra)
+
         cursor = int(start)
         spaced: List[Dict[str, Any]] = []
         for index, (item, duration) in enumerate(zip(items, durations)):
             if index in allocated:
                 cursor += margin
+            cursor += extra[index]
             new_item = dict(item)
             old_start = item.get("start_minutes")
             if old_start is None:

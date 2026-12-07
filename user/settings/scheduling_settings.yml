@@ -21,6 +21,15 @@ default_duration_minutes: 30
 # (docs/scheduling/missed_slots.md)
 # missed_slot_window_minutes: 180
 
+# How a light day is laid out (decision D3, chosen 2026-12-07: balanced).
+# packed:   everything back to back from now; free time in one block at the end.
+# balanced: the first item starts now; spare time is shared out between items,
+#           at most light_day_max_gap_minutes between two; the rest at the end.
+# spread:   spare time shared evenly over the whole free stretch, no cap.
+# (docs/scheduling/gaps_and_breathing_room.md, "Light days (decided)")
+light_day_layout: balanced
+# light_day_max_gap_minutes: 30
+
 # --- For the archived pre-Kairos scheduler (scheduling_defaults.yml) ---
 # Kairos v2 does not read these.
 # Example overrides:
