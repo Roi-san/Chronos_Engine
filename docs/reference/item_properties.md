@@ -72,6 +72,10 @@ An item with no `frequency` whose `status` is `completed`, `complete`, `done`, `
 
 **Since 2026-12-07 (issue 53):** Done (`mark`, and Start day and `did` through the same function) closes only a **task or an appointment** without a `frequency` (`status: completed`); a habit, routine or timeblock without one gets its history instead (`completion_dates`, streaks). Every path that records a Done writes that history (issue 24).
 
+**Streaks count turns** (since 2026-12-07, issue 30): `current_streak` and `longest_streak` count turns done in a row in the item's own rhythm: days for a daily item (and for one with no or an unknown `frequency`), weeks for `weekly`, months for `monthly`, quarters, years, and the listed days for `frequency: monday, thursday` (done a day late still counts for its turn). Done twice in one turn keeps the streak; a skipped or missed turn ends it. `current_streak` is written at a Done, so it still shows an old streak after one ends (issue 55).
+
+**Points** for a completion are given once per item per day (since 2026-12-07, issue 4), by every path that records a Done; the ledger (`user/Rewards/points.yml`) notes the day they are for (`for`). A milestone gives its points once, also when completed by hand (issue 44).
+
 **A routine on today's plan holds its steps** (since 2026-12-07, issue 51): its steps (from its file, nested routines too) are not planned on their own while it is on the plan, whether it comes from the day template or the library.
 
 An unmet commitment can still bring a finished one-off back, because commitment targets are meant to repeat. Recurring items (with a `frequency`) are never hidden by their `status`. The decision log lists what was left out under `finished_one_offs_skipped`.

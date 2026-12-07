@@ -157,3 +157,19 @@ Estimate given to the pilot: several steps, about the size of the whole status s
 - the Today and calendar widgets.
 
 All of these need one shared "which day is it" rule. The scheduler would also need to place and store times past 24:00, with the placement code, `runtime.py`, Home and the Today widget reading minutes instead of `HH:MM` text (see "Why 'just make it 02:00 tomorrow' was not enough").
+
+### 2026-12-07: decided, the day ends at bedtime; build postponed
+
+**Decision (the pilot, 2026-12-07):** "the day ends in bedtime", if it can be done without breaking anything, else later. Until the bedtime (02:00 for the pilot), it is still the evening's day: the plan runs to the bedtime, and what is done between midnight and the bedtime counts for that day. This replaces decision 2 above ("not now"); decision 1 (plan up to midnight) stays until it is built.
+
+**Why it waits.** It changes what "today" and a clock time mean for the plan, Start day, Home, the widgets and every history (completions, streaks, points, commitment periods). A mistake shows up as the wrong day in your history, which is hard to see and to undo. Python asks the clock in about 59 files (`datetime.now()`, not all for the date), the dashboard in about 33 scripts (`new Date()`). Done in one go at the end of a long step, that is a risk to the parts that work.
+
+**Why it matters (seen 2026-12-07).** After midnight Home reads the new date's plan, which does not exist until you re-plan, so Today is empty; a Done then says "Done" although `mark` recorded nothing (issue 23). After a re-plan, a bedtime routine done at 01:30 counts for the new date, so that date's plan, made when you wake up, leaves it out for the evening.
+
+**Plan, three stages, each one checked on its own:**
+
+1. **One clock (M, no change in behaviour).** Every "which day is it" in the daily loop asks `periods.today()` (the `today` command and Kairos's date, Home, `mark`, `did`, `complete`, the timer, the check-in, points, streak writers, commitments); the dashboard asks the server instead of its own `new Date()` for the day. Checked by: identical dumps, the suite, and a grep that no daily-loop file asks the calendar on its own.
+2. **The rule (S-M).** `periods.today(now)`: before the bedtime, when the bedtime is after midnight, it is still the evening's date (from the sleep block on today's template, as Kairos finds it). Home, Done, Start day and the histories follow. The plan still ends at 23:59; between midnight and the bedtime Home shows the evening's plan, and its Done counts for the evening. Past the bedtime, it is the next day (the sleep gate asks, as now).
+3. **Plan past midnight (M-L).** Kairos plans up to the bedtime (minutes past 1440), stores those times so every reader understands them (`25:30`, or a time with a day offset), and the timer, Home's "Right now", the Today and calendar widgets read them. "Before bed" then lands before the real bedtime (issue 50).
+
+Stages 1 and 2 fix the wrong-day history and the empty Home after midnight; stage 3 fixes the plan itself.
