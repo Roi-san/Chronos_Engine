@@ -2,7 +2,7 @@
 // seven simulated days of the pilot's setup, in a throwaway export, under a fake
 // clock (the server: fakeclock/sitecustomize.py reading the clock file; the
 // browser: page.clock). Prints what Home says and, each day, what is on disk
-// (disk.py), not only the screen. One day per run, in order: d1 d2 d3 d5 d6 d6b d7
+// (disk.py), not only the screen. One day per run, in order: d1 d2 d3 d5 d6 d6b d7 d8
 // (Thursday, d4, is a day the app is never opened). See README.md here.
 // Usage: NODE_PATH=<pw>/node_modules node week.js <base url> <export> <clock file> <shots> <day>
 const fs = require('fs');

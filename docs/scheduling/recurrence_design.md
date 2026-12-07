@@ -180,6 +180,14 @@ Example, a weekly chore whose turn is Thursday, never done: Monday to Wednesday 
 - **Home**, in a block's reasons: "Once a week: today is its turn." (spread) or "today is its day." (picked); "Once a week: missed its day (Saturday), last chance this week."; "Daily: missed yesterday.". A once-per-period item with 1 or 0 spare days gets the **at risk** / **last chance** tag commitments already get; when an item is also pushed by a commitment, the commitment's state wins.
 - **The schedule file**: `schedule.recurring` lists every once-per-period item (its turn and where it came from, whether it is on the plan, its level and reason), daily items pushed after a miss, and frequencies Kairos does not understand. The decision log's notes for the candidate phase list the same in short.
 
+### Streaks
+
+A streak counts **turns done in a row**, in the item's own rhythm (issue 30, 2026-12-07): days for a daily item, weeks for a weekly one, the listed days for "monday, thursday". One rule, `recurrence.next_streak`, used by every Done path (`routine_steps.record_history`, `tracking.mark_complete`, the habit module). What it shows today is `recurrence.live_streak` (issue 55): 0 once a turn has gone by without it.
+
+**A Skip neither adds nor breaks** (issue 63, decided by the pilot 2026-12-07: "the slightly forgiving way cause thats part of the philosophy"; built in `161c50d`). A turn with a Skip logged for the item (any `status: skipped` in the day logs: Home's Skip and "Skip this week", the Yesterday check-in, "Missed today"; `periods.skipped_names_by_date`) and no Done is stepped over: the streak goes on from the turn before it, without counting it. A turn with nothing logged, or only "missed" (the check-in's auto-miss), still breaks it. Done later on a day with a Skip counts as done (Home's **Did it** on a skipped row, or the check-in). The strict way, where a Skip ends a streak (before issue 63): `skip_breaks_streak: true` in `user/settings/scheduling_settings.yml`.
+
+Example: done Monday to Wednesday (3), Thursday skipped, Friday skipped, done Saturday: 4. With Thursday unlogged instead: 1. Tests: `tests/test_skip_keeps_streak.py`, `tests/test_live_streak.py`.
+
 ## How it is built
 
 | Where | What |
@@ -201,7 +209,7 @@ Example, a weekly chore whose turn is Thursday, never done: Monday to Wednesday 
 - **Night owls:** something done at 01:00 counts for the new calendar day, so a weekly chore done at 00:30 on a Monday counts for the new week (issue 9). When "a day that lasts until bedtime" is built, only `periods.today()` and the plan's date change.
 - **An item whose turn is the last day of its period** (a Sunday chore) has no catch-up day in that period; missed, it comes back on its turn next period.
 - **Quarterly and yearly items** cannot be given a day yet (decision 7).
-- **Habit streaks** for weekly or monthly habits still count days, not periods, and miss Start-day completions (issue 24).
+- **Habit streaks** for weekly or monthly habits still count days, not periods, and miss Start-day completions (issue 24). (Fixed since: issue 24 and issue 30, 2026-12-07; see "Streaks" above.)
 - **Home has no "still to do this period" list yet**, so an undated item is not visible before its turn.
 - **Template children** are planned whenever their template is used, whatever their frequency (unchanged).
 - **An item created in the middle of a period** whose turn has already passed starts with its next turn when it has `created` (decision 9). Items without `created` (made before this step, written by hand, or copied with `copy`, which keeps the original's date) count a passed turn as missed and are on the plan at once, with a low push.

@@ -26,6 +26,27 @@ Not affected: a whole-day plan (not "from now"), something done or skipped today
 
 **`did`:** for a block not on the plan, it now takes the item's `type` from the call, so it writes the item's history and runs the follow-ups (before, only the day's log). The Yesterday check-in benefits too.
 
+## A part of the day with too little room (issue 61, 2026-12-07)
+
+Found in the lived week (`docs/scheduling/lived_week.md`): at 11:20 the morning had 10 minutes left, so a 15-minute `when: morning` Stretch was planned in the next free time, 22:47. Its part had not passed, so this rule (D4) did not apply, and D7 / D8 (a part is a wish; when it cannot be kept, free time) put it at night. Recommended to the pilot: a late window like D4. **The pilot chose differently:** "if i have only 10 minutes to stretch then so be it. then i wont do 15 but only 10. thats way better than just skipping my morning stretch ... if its in my morning routine than i much rather do that in the morning".
+
+**The rule as built (`161c50d`, `kairos_v2._place_wished_times`):** an item with a part of the day whose part still has free time, but no free stretch as long as the item, takes the **longest free stretch of its part, shortened to fit**, when that stretch is at least `part_of_day_shortest_minutes` (`scheduling_settings.yml`, default **5**; `0` = never shorten). Of two equally long stretches, the one its part prefers (the first; for "before bed" the last). The plan's `wished_times` row says `shortened_from` (its length) and `minutes` (today's); Home's plan note: "Stretch is 10 min today, not 15, so it fits in the morning."
+
+| The item's part | Now |
+| --- | --- |
+| Has a free stretch as long as the item | As before: the first one (before bed: the last). |
+| Has a free stretch of at least 5 minutes, none long enough | **Shortened** to the longest one. |
+| Has less than 5 minutes free in one stretch, or none | As before (D7, D8): planned in free time elsewhere; Home says why. |
+| Has passed | This rule (D4): back within its late window, then "Missed today". |
+
+"Morning things" are every item with a part of the day (the "When" Home's capture box writes), not only morning ones: an evening Read is shortened to fit the evening the same way. A clock time (`when: "21:00"`, `start_time`) is never shortened: it is a time, not a part. A routine on the day template has a clock slot and follows D4.
+
+Tests: `tests/test_part_of_day_fit.py` (9; 4 failed before). In the lived week's second run: Friday 11:20, Stretch 11:20-11:30.
+
+## Time blocks in the Yesterday check-in (issue 59, 2026-12-07)
+
+The same idea as "a plain time block simply goes" above, now also for the check-in: it no longer auto-marks a time block "missed" (the log said `work: missed`, `Lunch: missed` every day), it folds time blocks into "Time blocks (N): not logged unless you change one", and Home shows no "not marked" on a past time block. Same list of time kinds (`kairos_v2.TIME_BLOCK_TYPES`). Built in `161c50d`; `tests/test_time_blocks_are_time.py`.
+
 ## Where in the code
 
 - `modules/scheduler/kairos_v2.py`: `MISSED_SLOT_DEFAULT_WINDOW_MINUTES`, `TIME_BLOCK_TYPES`; `populate_day_and_windows` keeps the template's timed blocks before the "from now" clip and calls `_set_aside_missed_slots` after `_place_wished_times`; missed names join the "closed today" names so a missed routine covers its steps (`_identities_covered_by_structure`); `_late_window_minutes`; `_place_wished_times` records `passed_end_minutes` for a passed wish; candidates carry `late_window`.
