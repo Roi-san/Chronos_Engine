@@ -37,6 +37,10 @@ What Kairos chooses to leave out on a full day (which items win) is unchanged; t
 - Full suite 631 passed, 0 failed. The nine fake-life dumps identical (no fake life has an appointment or a fixed library item; `not_placed` is a new record, not a change of placement).
 - Headless Chrome (`scripts/regression/appointment_check.js`) on a throwaway copy with a test day template, at 03:08: the Appointment kind shows On and At, Length is enabled, the date is today; without a time Home refuses with the reason; saved "Dentist, today at 07:00" (on disk `date: 2026-12-07, time: 07:00, duration: 60`); the plan: Walk 03:09, Sort photos 03:44, Work 05:00-06:00, Dentist 07:00-08:00, both tagged FIXED on Home; Home: "Too long for any free time today (the longest free stretch is 2h): Big job (10h). ..."; no page errors.
 
+## Done closes it (issue 58, 2026-12-07)
+
+Found by the lived week (`docs/scheduling/lived_week.md`): the plan wrote an appointment (and any fixed library item) as a `timeblock`, so Home's Done only logged the day and never closed the appointment; "Due soon" still called it overdue days later. Since `8967174` an anchor that comes from the library keeps its own type on the plan (`appointment`, `task`, ...), so Done closes it like any one-off and a finished one is not planned again. Tests: `tests/test_appointment_done.py`.
+
 ## Later
 
 - Appointments that repeat (a weekly therapy slot) work as fixed library items with `frequency: weekly`, `day:`; Home's capture box makes one-off appointments only.

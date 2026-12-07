@@ -1,0 +1,63 @@
+# A week lived in a copy of the pilot's setup (stress test)
+
+Status (branch `usable-chronos`, 2026-12-07 19:20-19:45): **run once; two bugs fixed (#58, #60; `8967174`), three open questions for the pilot (#61, #62, #63), one proposal (#59).** Step 2 of the path to 8/10 (`docs/NEXT_SESSION.md`). The pilot's words: "make a stress test i guess for the live week challenge".
+
+The stress test lives in `scripts/regression/lived_week/` (driver, disk reader, fake clock, and how to run it). It can be run again after any change to the daily loop.
+
+## How it was run
+
+- **A throwaway export** of `6741468` (D3 built) in the scratchpad, with a copy of the pilot's real day template (`life_skeleton.yml`: Core Sleep moved from 02:00 to **00:00**-10:30, as the pilot decided for issue 9; Breakfast 11:00, exercise 11:30, work 12:00-15:00, Lunch 15:00, work 18:00-21:00, Dinner 21:00), their three real tasks (due 2026-12-01 and 2026-12-11, no length) and their settings (tracked, so in the export; `light_day_layout: balanced`). The repository's `user/` folder was only read.
+- **A fake clock**: the dashboard server ran with `fakeclock/sitecustomize.py`, so every `datetime.now()` / `date.today()` in Chronos was the simulated time; the browser used Playwright's `page.clock`. One server ran through the whole week (it crossed four midnights), restarted once on Saturday to load the #58 fix.
+- **Headless Chrome on Home**, the way the pilot uses it: the capture box, Plan my day, Right now's Done / Skip / Skip this week, "Missed today", the Yesterday check-in, Goal Planning for the goal. Each simulated day also printed what was on disk, not only the screen (issue 23's lesson).
+- **The week:** Monday 14 to Sunday 20 December 2026. The table in `scripts/regression/lived_week/README.md` lists what was done each day.
+
+## What worked
+
+Checked on disk each day:
+
+- **Capture**: five habits with how often and when, a commitment, a task, an appointment and a goal through Goal Planning (three key steps became tasks) were all written as typed. No page errors all week.
+- **Planning**: the appointment on Wednesday stayed at 16:30 on a late start; the overdue tasks went into a due window; items without a length were planned for 30 minutes and tagged "no length"; balanced light days (D3) spread the evening (21:35, 22:22, 23:09, 23:44).
+- **Missed slots (D4)**: on Wednesday at 15:40 and on Sunday at 23:30, the morning Stretch was not moved to the afternoon but listed under "Missed today"; Done there wrote the day's log and the habit's history.
+- **Recurring and commitments**: the weekly habit (no day given) had its turn on Thursday, the day the app was not opened, and was still on the plan Friday and Saturday ("at risk" on Saturday) until done. "Run 3 times a week" brought Run in on Monday, Tuesday and Friday, and not on Saturday once the 3 were done.
+- **One record of Done**: Home's Done, the check-in and "Missed today" all wrote the day's log, the item's `completion_dates` and streak, and points once per item per day (169 points in 22 ledger entries by Saturday night). Changing Monday's Read from "skipped" to done in Tuesday's check-in wrote Monday into Read's history.
+- **Streaks (#55)**: a broken streak showed 0 on the Habit Tracker the next morning (Journal on Wednesday, Read and Run on Friday after the unopened Thursday), and started again at 1.
+- **The check-in (#7)**: it opened by itself when yesterday had open items (Tuesday, Wednesday, Saturday, Monday 00:20), not on Friday (Thursday had no plan) and not on Sunday (Saturday was all done).
+
+## Findings
+
+| # | What | Status |
+| --- | --- | --- |
+| 58 | **Done on an appointment never closed it.** The plan wrote an appointment (and any fixed library item) as a `timeblock`, so Done found no appointment file and only logged the day. On Friday, "Due soon" still listed Wednesday's dentist as "overdue by 2d", and the check-in would not have counted it as something to log. | **Fixed** (below). |
+| 59 | **Fixed time blocks look like undone work.** On Home, every past fixed block (work, Lunch, Dinner, exercise) is tagged "not marked"; the check-in lists them as "auto-missed" and the day's log records `work: missed`, `Lunch: missed` every day. The check-in rule from #7 already treats time blocks as time, not to-dos. | **Proposal, for the pilot.** |
+| 60 | **Home said two opposite things about one item.** At 23:30: "Read was meant for the evening, but there was no free time in the evening, so Chronos planned it in free time instead." and then "Too long for any free time today (the longest free stretch is 14m): Read (30m)." Read was not planned. | **Fixed** (below). |
+| 61 | **A morning item planned at night.** On Friday at 11:20 the morning had 10 minutes left, so the 15-minute "morning" Stretch went to the next free time: 22:47. That follows D7 (a part of the day is a wish; when it cannot be kept, free time) but not the spirit of D4 (a missed morning item comes back for 3 hours, then it is "missed"). | **Question for the pilot.** |
+| 62 | **A goal's later key steps are planned before the first is done.** On Monday all three steps of "A1 level" were planned (Pick a course 17:30, Book the A1 test 22:22, Learn 500 words 23:09). D12 pushes only a milestone's next step, but the later ones are open tasks, and open tasks fill free time (#13). | **Question for the pilot.** |
+| 63 | **A Skip breaks a streak.** Stretch done Monday to Wednesday, skipped Friday in the check-in, done Saturday: streak 1. With #30 a streak counts turns done in a row, and a Skip is not done. | **Question for the pilot.** |
+
+Also seen, not counted as problems: the "Due soon" popup opens right after the check-in closes and covers Home's buttons until closed; saving the check-in takes a few seconds; after midnight (bedtime 00:00) Home shows the new day as not planned and the check-in asks about the evening just ended (issue 9, postponed by the pilot).
+
+## Fixes
+
+### Issue 58: Done on an appointment closes it
+
+`modules/scheduler/kairos_v2.py`, where the plan's blocks are built: an anchor that came from the library (`source_rule` `appointment` or `fixed_library_item`, issues 17 and 47) keeps its own type (`appointment`, `task`, `habit`). Without a type the runtime (`runtime._normalize_conceptual_node`) calls an anchor a `timeblock`, which stays so for the day template's fixed blocks. Now Done (`mark`) finds the appointment's file and closes it (a one-off, issue 53); a finished appointment is not planned again (as before), "Due soon" drops it, and the check-in counts an unmarked appointment as open.
+
+- `tests/test_appointment_done.py`, 4 tests written first: **2 failed, 2 passed** (the controls: Done on an appointment row already closes it; the template's blocks stay `timeblock`). After: 4 passed.
+- End to end in the lived week (`d6b`): Done on Right now's "Haircut" at 16:05 wrote `status: completed` to `user/appointments/haircut.yml`.
+- Not changed: an appointment that passed without Done stays in "Due soon" as overdue. It is a reminder to mark it.
+
+### Issue 60: a wish that was not planned does not claim free time
+
+`utilities/dashboard/home_api.plan_notes`: when an item's time or part of the day could not be kept and the item is also in `schedule.not_placed`, the note ends at the reason ("Read was meant for the evening, but there was no free time in the evening."), and the not-placed note says what happened. Test: `tests/test_wished_time.py`, one new test, failed before.
+
+### Checks
+
+- Full suite in a fresh export: **718 passed, 0 failed** (713 + 5 new).
+- The six regression dumps (`rich_dump`, `status_week`, `status_matrix`, `fixed_week`, `plan_dump`, `chores_month`): **identical** before and after.
+
+## Questions for the pilot
+
+1. **#59: fixed time blocks.** Recommended: Home shows a past fixed block without "not marked"; the check-in lists time blocks in a folded "Time blocks" section, and auto-miss leaves them unlogged, so the log has only what you did or did not do. The other way: keep them, if you want to log whether work or exercise happened (then exercise could become a habit with a fixed time, and work stays time).
+2. **#61: a part-of-day item that does not fit its part.** Recommended: treat it like D4: it may go up to 3 hours after its part of the day ends (a morning item until 15:00), else it is "missed" and Home lists it. The other way: keep D7 as is (anywhere in free time, with a note).
+3. **#62: a goal's later steps.** Recommended: plan only the next open step of a milestone; the later ones wait (shown in Goals), so the order you wrote is the order you get. The other way: let them fill free time as any open task (today's behaviour).
+4. **#63: Skip and streaks.** Recommended, forgiving: a Skip neither adds to nor breaks a streak (the streak counts done turns and steps over skipped ones); only a turn with nothing logged breaks it. The other way: a Skip breaks it (today's behaviour).
