@@ -88,7 +88,7 @@ This is step 3 of `docs/NEXT_SESSION.md` ("one way to record a completion", issu
 **D9. The question:** should a weekly or longer item also offer **"Skip this turn"** (not this week: comes back next week, no push), next to "not today"? **Recommendation: yes, as a second button only on items that repeat weekly or less often.** "Not today" stays the default.
 **D11. Decision:** when you finish a routine, do its steps count as done (a "Read a book" habit inside the routine keeps its streak and counts for its commitment)? **Recommendation: yes**, each step counts once, and "Skip" on the routine skips its steps for today.
 **D11. Decided 2026-12-07: yes, the recommended option** (the pilot). **Built** (see Build log, 2026-12-07): `utilities/routine_steps.py`, used by every completion path. Calls that follow from the pilot's rules, open to veto: steps earn no points of their own (the routine's points cover it; points are step 3); Skip this week on a routine skips its steps for today only (a daily habit inside a weekly routine is still due tomorrow); a partial routine records no steps (which ones were done is not known).
-**Step 3 (a) and (b) decided 2026-12-07** (the pilot: "YES once per day per item. and also YES for the other question"): points once per item per day (#4); commitments count days, unless the commitment says "times" (#28). **Built** with #30 and #44 the same afternoon (see Build log, 2026-12-07 ~17:05-17:25). Step 3 is complete. Call made, open to veto: a skipped turn ends a streak (it is not a turn done).
+**Step 3 (a) and (b) decided 2026-12-07** (the pilot: "YES once per day per item. and also YES for the other question"): points once per item per day (#4); commitments count days, unless the commitment says "times" (#28). **Built** with #30 and #44 the same afternoon (see Build log, 2026-12-07 17:06-17:21). Step 3 is complete. Call made, open to veto: a skipped turn ends a streak (it is not a turn done).
 
 ### E. Goals measure themselves from what you do (D10) · size S-M
 
@@ -157,7 +157,7 @@ Tests first in a throwaway export each time (failures recorded), the full suite,
 - 2026-11-20: D8 ("the most intuitive answer": yes) and D9 (yes) built with the form fields; see Build log. Open: D10, D11.
 - 2026-12-07: D10 ("yes, the default suggestion") and D11 ("yes, the recommended option") built, with issue 13 (a task needs no goal or date, the pilot's question about D10); see Build log, 2026-12-07. New question D12, then decided ("one at a time", not strictly one a day) and built the same night.
 
-## Build log (2026-12-07 ~17:05-17:25): step 3 finished (`c2607b5`)
+## Build log (2026-12-07 17:06-17:21): step 3 finished (`c2607b5`)
 
 - **#4.** `points.award_on_complete(..., date_str)`: once per item per day for the day it is for; `run_completion_effects` passes the day; `mark` its target date, `did` the logged date, the timer the plan's date.
 - **#28.** `commitment/main._count_in_period_on(..., each_time)`: days, or each entry for a per-target count; unknown period = week (also its `last_met` key); per-target progress capped at what each target needs. `direction.evaluate_commitment` counts per-target counts with `periods.done_times_by_date` (new). One slip on the way: the new per-day map first reused the name `times`, which overwrote the commitment's own `times` (21 tests failed); renamed `per_day` before anything was committed.
