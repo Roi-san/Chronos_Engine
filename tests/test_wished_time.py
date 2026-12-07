@@ -168,6 +168,19 @@ class HomeSaysWhy(unittest.TestCase):
         self.assertIn("18:45", notes[0])
         self.assertIn("Dinner", notes[0])
 
+    def test_a_wish_that_was_not_planned_at_all_does_not_claim_free_time(self):
+        # Issue 60 (the lived week, 2026-12-07): at 23:30 Home said "Read was meant
+        # for the evening ... so Chronos planned it in free time instead" and, in the
+        # next note, "Too long for any free time today: Read (30m)". It was not planned.
+        meta = {"wished_times": [{"name": "Read", "wished": "the evening", "placed": False,
+                                  "why": "there was no free time in the evening"}],
+                "not_placed": {"longest_free_minutes": 14, "items": [{"name": "Read", "reason": "too_long", "minutes": 30}]}}
+        notes = home_api.plan_notes(meta)
+        wish = [note for note in notes if note.startswith("Read was meant")]
+        self.assertEqual(len(wish), 1)
+        self.assertNotIn("planned it in free time", wish[0])
+        self.assertTrue(any(note.startswith("Too long for any free time") for note in notes))
+
 
 if __name__ == "__main__":
     unittest.main()

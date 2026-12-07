@@ -244,10 +244,18 @@ def plan_notes(meta):
         notes.append(str(sleep["note"]))
     # An item's own time or part of the day is a wish (D7, D8): when it could not
     # be kept, say why. `wished` is "21:00", "the evening", "just before bed".
+    # One that did not fit anywhere is in `not_placed` (its own note follows), so
+    # it does not claim "planned it in free time" (issue 60, 2026-12-07).
+    not_placed = meta.get("not_placed") if isinstance(meta.get("not_placed"), dict) else {}
+    unplaced = {str(row.get("name")).strip().lower() for row in not_placed.get("items") or []
+                if isinstance(row, dict) and row.get("name")}
     for row in meta.get("wished_times") or []:
         # A missed one (issue 14) is not planned at all; Home lists it under "Missed today".
         if isinstance(row, dict) and not row.get("placed") and not row.get("missed") and row.get("name"):
-            notes.append(f"{row['name']} was meant for {row.get('wished')}, but {row.get('why')}, so Chronos planned it in free time instead.")
+            if str(row["name"]).strip().lower() in unplaced:
+                notes.append(f"{row['name']} was meant for {row.get('wished')}, but {row.get('why')}.")
+            else:
+                notes.append(f"{row['name']} was meant for {row.get('wished')}, but {row.get('why')}, so Chronos planned it in free time instead.")
     # Turns skipped for the whole period stay visible until they come back (D9).
     skipped = {}
     for row in _recurring_rows(meta):

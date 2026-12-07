@@ -68,3 +68,5 @@ NODE_PATH=<scratch>/node_modules node scripts/regression/brain_dump_check.js htt
 ```
 
 Notes: it uses the installed Chrome (`channel: 'chrome'`); it opens `/dashboard.html`, clicks the splash's Enter, and removes the Startup popup (`.alpha-launch-overlay`), which otherwise covers everything; a wizard is opened with `import('/wizards/<name>/index.js')` and `launch(...)`. Stop the server afterwards (on Windows: `Get-NetTCPConnection -LocalPort 8799` then `Stop-Process`).
+
+`lived_week/` (2026-12-07): a stress test of the daily loop. Seven simulated days of a pilot-like life driven through Home in headless Chrome under a fake clock (`lived_week/fakeclock/sitecustomize.py` for the server, `page.clock` for the browser), printing what Home says and what is on disk each day (`lived_week/disk.py`). How to run it: `lived_week/README.md`; the first run's findings: `docs/scheduling/lived_week.md`.

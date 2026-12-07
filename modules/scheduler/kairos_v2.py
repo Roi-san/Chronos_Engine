@@ -7049,6 +7049,13 @@ class KairosV2Scheduler:
                     "end_minutes": anchor_end_minutes if anchor_end_minutes is not None else anchor.get("start_minutes"),
                     "duration_minutes": anchor_duration_minutes,
                     "children": [],
+                    # An appointment or a fixed library item keeps its own type, so
+                    # Done finds its file and closes it (issue 58, 2026-12-07). Without
+                    # a type the runtime calls an anchor a timeblock, as before for
+                    # the day template's fixed blocks.
+                    **({"type": anchor.get("type")}
+                       if anchor.get("source_rule") in ("appointment", "fixed_library_item") and anchor.get("type")
+                       else {}),
                 }
             )
 
