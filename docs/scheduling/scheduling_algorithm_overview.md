@@ -16,7 +16,7 @@ The branch's guiding rules (the pilot's, `docs/START_HERE.md`): forgiving by def
 | --- | --- | --- | --- |
 | 1 | `gather_information`, `model_reality` | Settings, current status, today's completion log, manual injections and edits. | |
 | 2 | `model_sleep`, `commit_sleep` | Sleep blocks and sleep debt. | D5: sleep is found by its marks (`category: sleep`, the tag), not by a name containing "sleep" (`sleep_blocks.py`). |
-| 3 | `ensure_week_context` ... `select_day_template` | Picks the day template. | D6: a template set for today's weekday beats a general one; the choice and its reason go into the plan and Home shows them. |
+| 3 | `ensure_week_context` ... `select_day_template` | Picks the day template. | D6: a template set for today's weekday beats a general one; the choice and its reason go into the plan and Home shows them. #67: a block with its own `days` that leave out today is taken out of the chosen template here. |
 | 4 | `commit_anchor_skeleton` | Places fixed (`reschedule: never`) blocks of the template. | #17, #47: appointments and fixed library items are placed here too, locked at their time; #58: they keep their own type, so Done closes an appointment. |
 | 5 | `model_day_budget` | Where the plan ends: the next bedtime; 23:59 when bedtime is after midnight (#9, postponed; `sleep_after_midnight.md`). | |
 | 6 | `build_candidate_universe` | Which items are wanted today, each with its reasons (below). | D1, D2, D10-D12, #13, #62 (below). |

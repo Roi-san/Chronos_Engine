@@ -107,7 +107,7 @@ Both start the local HTTP server (`utilities/dashboard/server.py`) and open the 
 - Full guide (usage + extension): [Gadgets & Dock](./Gadgets_and_Dock.md)
 
 ### Wizards
-- **Life Setup Wizard** (`utilities/dashboard/wizards/life_setup/index.js`) - Guided flow to create schedule anchors and apply them to day templates.
+- **Life Setup Wizard** (`utilities/dashboard/wizards/life_setup/index.js`) - Guided flow to create schedule anchors and apply them to day templates. Each row's days are saved on its block and Kairos plans it only on those days (2026-12-08, issue 67). A meal inside Work or School is allowed: Work is saved split around it ("Work", "Work (after Lunch)"; issue 65). Any other overlap is refused.
 - **Flow**: Anchors → Configure → Review.
 - **Anchors**: Sleep, Meals, Work, School/University, Commute, Exercise, plus custom anchors.
 - **Output**: Generates fixed `timeblock` entries (reschedule: never, essential, non-flexible) and applies them to templates.

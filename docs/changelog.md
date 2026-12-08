@@ -10,7 +10,8 @@ What changed for you, in short. The details and the reasons: `docs/scheduling/sc
 - **One record of Done**: Home, Start day, the check-in and the Habit Tracker count the same way: points once a day, commitments by days, streaks by turns.
 - **Forgiving streaks**: a Skip does not break a streak, and one day with nothing logged (at most one a week) does not either; the check-in can log any of the last 7 days.
 - **Honest buttons**: a command that fails says so instead of "Done".
-- **Life Setup**: ticking Work, School, Exercise or Commute now gives a row to fill in, and the review says which ones still have no times.
+- **Life Setup**: ticking Work, School, Exercise or Commute now gives a row to fill in, and the review says which ones still have no times. The days you pick for a row are kept (Work Monday to Friday is no longer on Saturday), and lunch can sit inside your work hours: Work is split around it.
+- **Goal Planning**: only the goal's name and one milestone are needed; the description, success metrics and milestone description are optional notes.
 
 ## 2026-03-09
 

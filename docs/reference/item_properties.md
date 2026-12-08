@@ -87,6 +87,7 @@ An item marked skipped today is not handed back by `today reschedule` for the re
 ## Day templates
 
 - `days` (list or string): Weekday names the template is eligible for (`[monday, tuesday]`). A template with no `days`, or with `days: []`, is eligible every day (`days: []` matched no day before 2026-11-19). The Day Builder has no Days field yet: type it in the Extra box.
+- `days` on a block inside the template (since 2026-12-08, issue 67): the block is part of the day only on those weekdays (Life Setup writes them: Work Monday to Friday). No `days`, `days: []`, or values that are not weekdays (full names or their first three letters, any case): every day. The template's own `days` decide whether it is chosen; a block's own `days` decide whether the block is in it today. Days a block inherits from its template do not matter here (only the block's own). The blocks left out today are listed in `schedule.day_template_blocks_not_today`.
 - `status_requirements` (map): See [Status](#status). On a day template it makes the template a closer or worse match for today.
 - `children` (list): The template's structure. `sequence` at the root of a template is also read for ordering. Kairos v2 does not expand `items`.
 
