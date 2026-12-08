@@ -99,6 +99,7 @@ Worked examples with the shipped settings (grace 1; Goal Alignment 5, Commitment
 - **Per item**: optional `status_grace: <steps>` overrides the grace for that item on every dimension.
 - **Importance**: the existing Goal Alignment and Commitment Pressure weights in `scheduling_priorities.yml`.
 - **Add back**: Home's button runs `today inject "<name>" type:<type>`. Anything you add by hand is never removed by status.
+- **Setting needs and lighter versions** (rewritten 2026-12-08, issues 70 and 71): the Status Mapping wizard. See "Step 4" in the implementation log.
 
 ## Adding weights later
 
@@ -235,3 +236,23 @@ Noticed, not caused by this change, not fixed (tracked in `docs/ISSUES_AND_NEXT_
 - **Sleep after midnight empties the day.** A sleep anchor at `00:30` is read as 00:30 *this* morning, so `remaining_minutes_before_sleep` is 0 and nothing is placed. Sleep at 23:55 works. Fixed 2026-11-18: `docs/scheduling/sleep_after_midnight.md`.
 - **Work is placed after a fixed slot rather than before it.** At 22:05 with Gym fixed at 22:30, File taxes (20 min) goes to 23:15 after a re-plan, although 22:07 - 22:27 is free. Same with no status involved at all. Fixed 2026-11-18: `docs/scheduling/gaps_and_breathing_room.md`.
 - **`python modules/console.py today reschedule` segfaults on exit** when its output is redirected (exit 139). The schedule is written first. Same on the untouched previous commit; not seen from the dashboard.
+
+### Step 4: bad days walked, the Status Mapping wizard rewritten (2026-12-08, `20be677`)
+
+The pilot asked (2026-12-08) to check that a lighter version can be attached to an item that already exists, to check the Status Mapping wizard, and to walk a bad day end to end. Walked in a throwaway copy with a headless browser (Walk with Short walk, Gym with Short gym, a "Gym 3 a week" commitment; sick on Monday 14 December 2026, well on Tuesday). What worked already: Home's Sick day swaps both lighter versions in, at the full one's place; Short gym counts 1 of 3 for the commitment; on Tuesday the full versions come back.
+
+Found and fixed (the pilot's batch 1, OK'd 2026-12-08):
+
+- **Issue 68:** the lighter version did not count for the full item's streak: a sick day with Short walk done used up Walk's free day or broke its streak. Now it counts and adds one (`recurrence.streak_at`; `docs/scheduling/recurrence_design.md`, "Streaks").
+- **Issue 69:** a habit typed on Home as a lighter version also got How often "Every day", so it had its own rhythm and streak, and could be planned on its own. Now it has none.
+- **Issue 70: the wizard lost data.** `/api/items` did not send `status_requirements`, `mini_of` or `mini_variant`, so the wizard showed "none" for every item, its Merge overwrote what an item already needed, and Undo wiped it. `/api/items` now sends them. The wizard itself was hard to read (every value of every status as a chip, the one-way rule invisible, items picked by filters only, every matching item ticked at the start). It is rewritten in plain words, in three steps:
+  1. **What it needs**: for each ranked status (one whose values all have a number in `<dim>_settings.yml`), "No need" or "Medium or better" etc. It is saved as every value at least that good (`energy: [High, Medium]`), which is the one-way rule Kairos reads. Place and other unranked statuses keep the chips.
+  2. **Which items**: a list with Find, Kind, "Tick all shown" and "Untick all", and under More filters category, tag and "only items with no needs yet". Nothing is ticked at the start; each row shows what the item needs now and its lighter version.
+  3. **Lighter versions and save**: for each ticked item, a lighter version from the library (or none). Under Advanced, "When an item already has needs": replace only the statuses chosen here and keep its others (default), add the values chosen to what it has (the old Merge), or replace all its needs (Replace); and the old top-level keys.
+  Undo puts back each item's needs and lighter version as they were before.
+- **Issue 71:** the wizard's step 3 links a lighter version to an item that already exists: it writes `mini_of: <full item>` on the lighter item (as Home does) and clears an old link on another item.
+- **Issue 73** (found while doing 69): Home kept "Lighter version of" filled after a save, so the next habit typed became a lighter version too.
+
+Found, not fixed: **issue 72**, the status of a Sick day stays the next day until it is changed (one current status, not one per day; the Status nudge asks only after 4 hours).
+
+Checked: full suite 801 passed, 0 failed; six dumps identical; `scripts/regression/bad_day_check.js` 20 of 20 (the walk above, and the wizard: only Gym ticked, Short gym linked, Undo restores Gym's needs).

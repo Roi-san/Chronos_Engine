@@ -12,6 +12,10 @@ What changed for you, in short. The details and the reasons: `docs/scheduling/sc
 - **Honest buttons**: a command that fails says so instead of "Done".
 - **Life Setup**: ticking Work, School, Exercise or Commute now gives a row to fill in, and the review says which ones still have no times. The days you pick for a row are kept (Work Monday to Friday is no longer on Saturday), and lunch can sit inside your work hours: Work is split around it.
 - **Goal Planning**: only the goal's name and one milestone are needed; the description, success metrics and milestone description are optional notes.
+- **Bad days**: doing the lighter version (Short walk on a sick day) keeps the full habit's streak and adds to it. A lighter version has no rhythm of its own: it is only planned in place of the full one.
+- **Status Mapping, in plain words**: say what items need ("Energy: Medium or better"), tick the items from a list (nothing is ticked for you), and give each a lighter version, also for items you made before. It no longer overwrites needs it could not see.
+- **How often**: pick the days a habit comes up on ("On certain days…"), and Home tells you when it cannot read how often something comes back instead of never planning it in silence.
+- **Spread out**: tick it on a commitment like "Gym 3 times a week" and it rests the day after you did one, while the week still has room.
 
 ## 2026-03-09
 

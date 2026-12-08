@@ -20,7 +20,7 @@ Kairos used to rank work by category, priority, due date, deadline and happiness
 | A lighter version | `mini_of: Gym session` on the lighter item (or `mini_variant: Home mobility` on the full one). |
 | "The full version needs a good day" | `status_requirements: {energy: [high, medium], health: [excellent, good]}` on the full item. |
 
-The Home page's capture box has fields for the first three. Status requirements are set with the Status Mapping wizard or in the item's YAML.
+The Home page's capture box has fields for the first three. Status requirements are set with the Status Mapping wizard or in the item's YAML. Since 2026-12-08 (`20be677`, issues 70 and 71) the Status Mapping wizard also links a lighter version to items that already exist (it writes `mini_of` on the lighter one, as Home does), and a lighter version done counts for the full item's streak too (issue 68).
 
 ## Commitment pressure
 
@@ -38,6 +38,7 @@ For a frequency commitment Kairos looks at how many are still to do and how many
 
 - **After a miss:** if the previous period ended unmet, the level rises by 0.2 until the current period is met. This applies only when there is history from before the current period, so a brand-new commitment is not treated as missed.
 - **Met:** no push at all.
+- **Spread out** (since 2026-12-08, issue 74, `20be677`; the pilot: "for gym its better to do so. but for some other things it might not. so the user must have some option"): `spread_out: true` on the commitment (Home's capture box: the "Spread out" tick box). The day after one of its targets was done (or a lighter version of one), and nothing has been done today yet, the commitment **rests**: state `resting`, level 0, no push, Home says "resting today (spread out), back tomorrow". It rests only while the period has a day to spare (slack 1 or more after counting today), so it never rests when every remaining day is needed, and never for a `period: day` commitment or once met. Example: Gym 3 a week, done Monday: Tuesday rests (on Tuesday 2 still to do, 6 days left), Wednesday pushes again. Without the tick nothing changes. `need_today` is 0 while resting; `evaluate_commitment` returns `spread_out`. Tests: `tests/test_commitment_spread_out.py` (10).
 - **Interchangeable targets** ("gym or run, 3 a week"): only as many as today needs get the full push; the others stay at 0.2.
 - **What counts as done:** the target's `completion_dates`, the daily completion logs, and completions of its lighter version. Since 2026-11-19 the commitment tracker (`modules/commitment/main.py`: the Commitments widget, `commitments check` and its triggers) reads the same logs, so a completion made through Start day, which is only written to the log, counts there too (issue 24). The tracker still counts completions while the scheduler counts days (issue 28).
 - **Recurring items** (weekly to yearly habits and chores) get their own push with the same curve, from `modules/scheduler/recurrence.py`; when an item is also a commitment target, both apply. `docs/scheduling/recurrence_design.md`.

@@ -119,8 +119,13 @@ Both start the local HTTP server (`utilities/dashboard/server.py`) and open the 
 - **Coaching**: Review step summarizes sleep and exercise totals with gentle, informational nudges when totals are low.
 - **Completion**: “Your life skeleton is set. You can now plan freely inside it.”
 - **Chore Setup Wizard** (`utilities/dashboard/wizards/chore_setup/index.js`) - Separate flow for activating chores and routine maintenance items (kept outside anchors so they remain flexible).
-- **Status Mapping Wizard** (`utilities/dashboard/wizards/status_mapping/index.js`) - Bulk status-tagging workflow for items/templates.
-- **Flow**: Status Map -> Scope -> Preview.
+- **Status Mapping Wizard** (`utilities/dashboard/wizards/status_mapping/index.js`) - Sets what items need on a bad day (`status_requirements`) and their lighter versions. Rewritten in plain words 2026-12-08 (`20be677`, issues 70 and 71); the old flow below is kept for the record.
+- **Flow (since 2026-12-08)**: What it needs -> Which items -> Lighter versions and save.
+- **What it needs**: for each status whose values all have a number in `<status>_settings.yml` (1 = best), "No need" or "<value> or better", saved as every value at least that good (the one-way fit Kairos uses). Place and other unranked statuses keep their value chips and custom values.
+- **Which items**: a list with Find, Kind, "Tick all shown" and "Untick all"; More filters: category, tag, only items with no needs yet. **Nothing is ticked at the start.** Each row shows what the item needs now and its lighter version.
+- **Lighter versions and save**: for each ticked item, pick a lighter version from the library (written as `mini_of` on the lighter item, an old link cleared). Advanced: how to treat needs an item already has (replace only the statuses chosen, the default; add to them; replace all), and the old top-level keys. Undo puts back each item's needs and lighter version.
+- `/api/items` sends `status_requirements`, `mini_of` and `mini_variant` for this (before 2026-12-08 it did not, so the wizard saw no needs: its Merge overwrote them and Undo wiped them).
+- **Old flow (before 2026-12-08)**: Status Map -> Scope -> Preview.
 - **Status Map**: Loads dimensions/values from `user/settings/status_settings.yml` (or `Status_Settings.yml`) and related `<status>_settings.yml` files; supports custom values.
 - **Scope**: Filter by type/name/category/tag, limit to items missing status tags, and choose merge vs replace behavior.
 - **Preview**: Shows coverage stats plus before/after `status_requirements` samples before writing.

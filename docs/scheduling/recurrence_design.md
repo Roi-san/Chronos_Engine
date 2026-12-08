@@ -130,9 +130,11 @@ Implementation choices, not asked (technical; the reason is given with each):
 | `daily` | every day | every day | after a missed day, a small push (+0.2), if it was ever done before (a brand-new item gets none) |
 | weekday names (`tuesday`, `monday, thursday`, or a list) | fixed days | on those days only | none: a missed day is gone until next time |
 | `weekly`, `monthly`, `quarterly`, `yearly` | once per period | from its turn until done (below) | grows as the period runs out (below) |
-| anything else (`biweekly`, `every 2 days`, ...) | not understood | never, as before | none; listed in `schedule.recurring.unrecognised` (issue 26) |
+| anything else (`biweekly`, `every 2 days`, ...) | not understood | never, as before | none; listed in `schedule.recurring.unrecognised` (issue 26); since 2026-12-08 (`20be677`) also named on Home's Habits, Routines and Tasks cards |
 
 Case does not matter (`Daily`, `WEEKLY`). With several values, `daily` wins; then the first of `weekly`/`monthly`/`quarterly`/`yearly` (weekday names next to it are ignored and recorded); then weekday names.
+
+**Home's capture box** (since 2026-12-08, `20be677`, the pilot's batch 2): How often offers Every day, the periods, and "On certain days…", a row of tick boxes Monday to Sunday saved as full day names (`monday, thursday`), the form Kairos reads. A habit typed as a lighter version ("Lighter version of") gets no How often and no `frequency` (issue 69): it is only planned in place of its full version (on a day that does not fit the full one, or when the full one does not fit in the day), never on its own. **Every N days is not built** (issue 26, next task 8); the proposed rules are below, in "Proposed: every N days".
 
 Periods: a week runs Monday to Sunday (as for commitments); months and years are calendar months and years; quarters are January-March, April-June, July-September and October-December.
 
@@ -197,7 +199,20 @@ Example: done Monday to Wednesday (3), Thursday skipped, Friday skipped, done Sa
 
 Because it is counted from the history (`completion_dates`), **a day logged later mends a streak**: the Yesterday check-in has a Day picker for the last 7 days (an older day is loaded without auto-miss, so looking changes nothing), and "Additional things you did" there writes the item's history for that day. Before, a date older than the last Done went into the history only and the stored streak stayed broken. The stored `current_streak` still counts: at the turn of `last_completed` the count becomes at least that number, so a number set by hand (the Item Manager's raw editor) or kept from before the history was holds while no break follows it. `streak_free_day: false` in `scheduling_settings.yml` turns the free day off.
 
+**A lighter version done counts** (issue 68, the pilot's batch 1 (a), 2026-12-08; built in `20be677`). The lighter version takes the full item's place on a bad day, so doing it keeps the full item's streak **and adds one to it**, as it already counted for commitments and for "done this period". Before, Short walk on a sick day left Walk's day empty: it used up the free day, or broke the streak. `streak_at` adds the done days of the item's lighter versions (`lighter_done_days`: the `completion_dates` and `last_completed` of every library item whose `mini_of` names it, or that its `mini_variant` names; the library is read once and kept until one of its files changes) to the item's own. The lighter version has no streak of its own (issue 69: it has no rhythm). Example (the walk, `tests/test_lighter_version_streak.py`): Walk done Tuesday 8 to Friday 11 December 2026, Saturday not logged (the free day), done Sunday, sick on Monday 14 with Short walk done, Walk again on Tuesday: 7. Before issue 68: 1 (Monday was a second empty day within 7). With neither on Monday it is still 1.
+
 Example (the lived week, `d9`): Stretch done Monday to Wednesday, Thursday not opened, Friday skipped, done Saturday: 4 (Thursday free). Sunday unlogged, done Monday: 1 (Sunday is a second empty day 3 days after Thursday). Then Thursday logged as done in the check-in: 6 (Monday to Thursday, Friday skipped, Saturday, Sunday now the free day, Monday). Tests: `tests/test_streak_free_day.py`.
+
+### Proposed: every N days
+
+Not built (issue 26, next task 8 in `docs/ISSUES_AND_NEXT_STEPS.md`). The pilot asked for the rules first (2026-12-08, batch 2 (i)); they are proposed here for their OK:
+
+- Written `frequency: every 2 days`; "every other day" means 2.
+- Due N days after it was last done (or its lighter version was); before the first time, due from the day it was created.
+- Once due, it stays on the plan until done (forgiving), with a push that grows the longer it waits (the once-per-period curve).
+- The next turn counts from the day it was really done: done a day late on Thursday, next due Saturday, not Friday. A shifting rhythm, not a fixed grid. **Open question for the pilot: shifting or fixed grid.**
+- Streak: a gap of N days or less keeps it; one day late is forgiven once per 7 days (as the free day, issue 64); later starts again at 1; a Skip holds it (issue 63).
+- Home: an "Every N days…" choice in How often with a number field.
 
 ## How it is built
 
@@ -260,3 +275,4 @@ The test `CommitmentTrackerAgrees` in `tests/test_kairos_v2_direction.py` still 
 - 2026-11-19 ~01:20. Found while preparing a month-long check: setting chores up in the middle of a period put every chore whose turn had passed on the plan at once, marked "missed" (the wizard's chores set up on Thursday 19 November 2026: 14). Fixed as design decision 9 (below, in "Decisions after the proposal"): new items record `created`, and a turn before it does not count. 10 more tests (7 failed before). New tests now 106, full suite 486 passed, 0 failed; the dumps are unchanged by it (the fake lives have no `created`).
 - 2026-11-19 ~01:25. The Chore Setup wizard walked to the end in headless Chrome on the unchanged code: it said "Created 7 chores" and made one wrong file (issues 22 and 29, found while preparing the day picker). Fixed (creation from the wizard's own list, the right request shape, only meaningful fields, a check after each chore, the day picker); the same walk afterwards made seven correct files. The custom-chore row was too narrow for the new picker (the frequency box was already squeezed before), so it is laid out on two lines.
 - 2026-11-19 01:27-01:34. End to end with the real `today reschedule` on that copy; Home's "Right now" in headless Chrome; four simulated weeks with all 26 wizard chores (`chores_month.py`; a bug in the script's own skip list was found and fixed on the way, not in Kairos). Details in [Verification](#verification). Docs updated next.
+- 2026-12-08 ~20:00-22:28 (`20be677`, the pilot's batches 1 and 2). Issue 68: a lighter version done counts for the full item's streak (`streak_at`, `lighter_done_days`); 9 tests in `tests/test_lighter_version_streak.py`, written first, 6 failed on the old code. Issue 69: Home saves no rhythm for a lighter version. Issue 26 in part: Home names unreadable frequencies (`home_api._life`, `rhythm_unreadable`) and offers "On certain days…". Full suite 801 passed, 0 failed; six dumps identical (none of the fake lives has a lighter version done). Browser: `scripts/regression/bad_day_check.js` 20 of 20, `scripts/regression/how_often_check.js` 14 of 14. Every N days written down as a proposal (above), not built.
