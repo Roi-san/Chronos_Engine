@@ -150,7 +150,9 @@ def read_template(template_path):
     if not os.path.exists(template_path):
         return None
     try:
-        with open(template_path, 'r') as f:
+        # UTF-8, as item_manager writes them (issue 35, 2026-12-08): without it a
+        # Windows machine set to Cyrillic read Cyrillic, accented or emoji names wrongly.
+        with open(template_path, 'r', encoding='utf-8') as f:
             return yaml.safe_load(f)
     except (yaml.YAMLError, UnicodeDecodeError, OSError) as exc:
         reason = " ".join(str(exc).split())
@@ -363,7 +365,7 @@ def save_schedule(schedule, file_path):
     """
     Saves the given schedule to a YAML file.
     """
-    with open(file_path, 'w') as f:
+    with open(file_path, 'w', encoding='utf-8') as f:
         yaml.dump(schedule, f, default_flow_style=False)
 
 def load_manual_modifications(file_path):
@@ -372,14 +374,14 @@ def load_manual_modifications(file_path):
     """
     if not os.path.exists(file_path):
         return []
-    with open(file_path, 'r') as f:
+    with open(file_path, 'r', encoding='utf-8') as f:
         return yaml.safe_load(f) or []
 
 def save_manual_modifications(modifications, file_path):
     """
     Saves manual modifications to a YAML file.
     """
-    with open(file_path, 'w') as f:
+    with open(file_path, 'w', encoding='utf-8') as f:
         yaml.dump(modifications, f, default_flow_style=False)
 
 def trim_item_in_file(file_path, item_name, amount_to_trim_minutes):

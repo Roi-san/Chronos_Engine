@@ -11913,6 +11913,12 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                 if isinstance(title, str):
                     data['title'] = title
 
+                # Onboarding finished (issue 37, 2026-12-08): Home's checklist ticks
+                # "Introduce yourself" by this, also for someone who keeps "Pilot".
+                onboarding_completed = payload.get('onboarding_completed')
+                if isinstance(onboarding_completed, str) and onboarding_completed.strip():
+                    data['onboarding_completed'] = onboarding_completed.strip()
+
                 # welcome lines
                 w = payload.get('welcome') or {}
                 if isinstance(w, dict):

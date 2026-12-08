@@ -928,7 +928,9 @@ export function mount(el, context) {
 
   function setupSteps(s) {
     const c = s.counts || {};
-    const named = !!s.profile?.nickname && s.profile.nickname !== 'Pilot';
+    // Done once onboarding was finished, or a name of one's own is set (issue 37, 2026-12-08:
+    // before, someone who kept the default "Pilot" saw this step open forever).
+    const named = !!s.profile?.onboarding_completed || (!!s.profile?.nickname && s.profile.nickname !== 'Pilot');
     const statusSet = Object.keys(s.status?.current || {}).length > 0;
     const routines = (c.routine || 0) + (c.subroutine || 0) + (c.microroutine || 0);
     const planned = !!s.today?.exists && actionableBlocks(s.today.blocks).length > 0;

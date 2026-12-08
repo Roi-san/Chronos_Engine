@@ -566,7 +566,7 @@ def load_completion_payload(date_str):
     per_day_path = os.path.join(completions_dir, f"{date_str}.yml")
 
     if os.path.exists(per_day_path):
-        with open(per_day_path, "r") as fh:
+        with open(per_day_path, "r", encoding="utf-8") as fh:  # issue 35
             data = yaml.safe_load(fh) or {}
     else:
         data = {"entries": {}}
@@ -3333,7 +3333,7 @@ def run(args, properties):
     else:
         # --- Load and Display Existing Schedule (Simplified View) ---
         # Shows what the user should do from NOW onwards, not what was missed earlier
-        with open(schedule_path, 'r') as f:
+        with open(schedule_path, 'r', encoding='utf-8') as f:  # issue 35
             resolved_schedule = yaml.safe_load(f)
         
         now = datetime.now()

@@ -111,19 +111,23 @@ export function mount(el, context) {
             <summary>Quick Toggles</summary>
             <div class="action-group">
               <div class="button-row">
+                <!-- Issue 11 (2026-12-08): Buffers and Quick wins are read by Kairos v2; Timer Breaks,
+                     Sprints, Ignore Trends and the status match threshold have nothing in v2 to
+                     switch (breaks belong to the timer, issue 18; trends are not built; the
+                     threshold was replaced by Grace), so they are hidden, not removed. -->
                 <label class="scheduler-check">
-                  <input type="checkbox" id="toggleKairosBuffers" checked title="Insert buffers between work blocks based on your buffer rules." data-ui-id="widget.today.buffers_checkbox" />
+                  <input type="checkbox" id="toggleKairosBuffers" checked title="Breathing room between items (buffer_settings.yml) for this re-plan; off plans without it." data-ui-id="widget.today.buffers_checkbox" />
                   Buffers
                 </label>
-                <label class="scheduler-check">
+                <label class="scheduler-check" style="display:none;">
                   <input type="checkbox" id="toggleKairosTimerBreaks" title="Use timer-profile break logic instead of plain break handling." data-ui-id="widget.today.timer_breaks_checkbox" />
                   Timer Breaks
                 </label>
-                <label class="scheduler-check">
+                <label class="scheduler-check" style="display:none;">
                   <input type="checkbox" id="toggleKairosSprints" title="Enable sprint-style clustering for focused execution blocks." data-ui-id="widget.today.sprints_checkbox" />
                   Sprints
                 </label>
-                <label class="scheduler-check">
+                <label class="scheduler-check" style="display:none;">
                   <input type="checkbox" id="toggleKairosIgnoreTrends" title="Ignore historical trend bias when scoring candidates." data-ui-id="widget.today.ignore_trends_checkbox" />
                   Ignore Trends
                 </label>
@@ -141,12 +145,12 @@ export function mount(el, context) {
                 <input class="scheduler-input" id="kairosTemplateOverride" placeholder="Template override (optional)" style="min-width:180px; flex:1;" data-ui-id="widget.today.template_override_input" />
               </div>
               <div class="button-row">
-                <input class="scheduler-input" id="kairosQuickWins" type="number" min="0" max="240" step="5" placeholder="Quick wins max minutes (optional)" style="min-width:220px;" data-ui-id="widget.today.quickwins_input" />
+                <input class="scheduler-input" id="kairosQuickWins" type="number" min="0" max="240" step="5" placeholder="Quick wins: largest gap to fill, minutes (0 = none)" title="Quick wins fill free gaps up to this many minutes in this re-plan (default: quick_wins_settings.yml, 15)." style="min-width:220px;" data-ui-id="widget.today.quickwins_input" />
                 <input class="scheduler-input" id="kairosRepairMinDuration" type="number" min="1" max="180" step="1" placeholder="Repair min duration (minutes)" style="min-width:220px;" data-ui-id="widget.today.repair_min_duration_input" />
               </div>
               <div class="button-row">
                 <input class="scheduler-input" id="kairosRepairCutThreshold" type="number" min="0" max="1" step="0.05" placeholder="Repair cut threshold (0.0 - 1.0)" style="min-width:240px;" data-ui-id="widget.today.repair_cut_threshold_input" />
-                <input class="scheduler-input" id="kairosStatusThreshold" type="number" min="0" max="1" step="0.05" placeholder="Status match threshold (0.0 - 1.0)" style="min-width:240px;" data-ui-id="widget.today.status_threshold_input" />
+                <input class="scheduler-input" id="kairosStatusThreshold" type="number" min="0" max="1" step="0.05" placeholder="Status match threshold (0.0 - 1.0)" style="display:none; min-width:240px;" data-ui-id="widget.today.status_threshold_input" />
               </div>
               <div class="button-row">
                 <span class="scheduler-hint" style="min-width:120px;">Kairos Presets</span>

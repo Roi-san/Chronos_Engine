@@ -1215,6 +1215,11 @@ export async function launch(context, options = {}){
       try {
         await runCli('achievements', ['event', 'onboarding_completed'], { source: 'wizard:onboarding' });
       } catch {}
+      // Remember that onboarding was finished, so Home's checklist ticks
+      // "Introduce yourself" even with the default nickname (issue 37, 2026-12-08).
+      try {
+        await apiRequest('/api/profile', { method: 'POST', body: { onboarding_completed: new Date().toISOString().slice(0, 10) } });
+      } catch {}
       overlay.remove();
     }
   }

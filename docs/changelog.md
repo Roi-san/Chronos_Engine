@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-08 (branch `usable-chronos`: a planner you can use every day)
+
+What changed for you, in short. The details and the reasons: `docs/scheduling/scheduling_algorithm_overview.md` and `docs/ISSUES_AND_NEXT_STEPS.md`.
+
+- **Home is the place to start**: capture a task, habit (how often, when), appointment, goal or commitment; **Plan my day**; follow **Right now** with Done, Skip or Skip this week.
+- **Nothing silently missing**: items without a length are planned (30 minutes), weekly to yearly items come on their turn, tasks need no date, appointments are locked at their time, and Home says what did not fit and why.
+- **The day looks right**: a light day is spread out (balanced), a missed morning item comes back for 3 hours and then shows under "Missed today", a morning item that does not fit is shortened to stay in the morning, and a goal's steps come one at a time.
+- **One record of Done**: Home, Start day, the check-in and the Habit Tracker count the same way: points once a day, commitments by days, streaks by turns.
+- **Forgiving streaks**: a Skip does not break a streak, and one day with nothing logged (at most one a week) does not either; the check-in can log any of the last 7 days.
+- **Honest buttons**: a command that fails says so instead of "Done".
+- **Life Setup**: ticking Work, School, Exercise or Commute now gives a row to fill in, and the review says which ones still have no times.
+
 ## 2026-03-09
 
 ### CLI - Native Output Redirection (`>` / `>>`)

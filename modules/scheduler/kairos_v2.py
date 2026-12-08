@@ -2517,6 +2517,14 @@ class KairosV2Scheduler:
         """
         settings = state.gathered.get("settings", {}).get("quick_wins_settings", {}) or {}
         max_minutes = int(settings.get("max_minutes") or 15)
+        # The Today widget's "Quick wins max minutes" (`quickwins:N` ->
+        # `quickwins_max_minutes`) sets it for this run; 0 = none (issue 11, 2026-12-08).
+        requested = self.user_context.get("quickwins_max_minutes")
+        if requested is not None:
+            try:
+                max_minutes = max(0, int(requested))
+            except (TypeError, ValueError):
+                pass
         quick_label = self._normalize_token(settings.get("quick_label") or "quick")
         post_relief_layout = state.schedule.get("post_relief_layout", {})
         if isinstance(post_relief_layout, dict) and post_relief_layout:
@@ -7301,7 +7309,11 @@ class KairosV2Scheduler:
         Read from buffer_settings.yml `global_dynamic_buffer` (the setting the
         Day Builder and Routine Builder show): `buffer_duration_minutes` and
         `buffer_interval_minutes`. No such section: off (0 minutes).
+        The Today widget's Buffers switch off (`buffers: false` -> `use_buffers`)
+        turns it off for that run (issue 11, 2026-12-08).
         """
+        if self.user_context.get("use_buffers") is False:
+            return {"minutes": 0, "interval_minutes": 0}
         payload = state.gathered.get("settings", {}).get("buffer_settings", {}) or {}
         section = payload.get("global_dynamic_buffer") if isinstance(payload, dict) else None
         if not isinstance(section, dict):

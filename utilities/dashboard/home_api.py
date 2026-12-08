@@ -424,7 +424,11 @@ def _default_item_minutes():
 
 def _profile():
     data = _read_yaml(os.path.join(USER_DIR, "profile", "profile.yml")) or {}
-    return {"nickname": str(data.get("nickname") or "").strip()}
+    return {
+        "nickname": str(data.get("nickname") or "").strip(),
+        # Set when onboarding is finished (issue 37, 2026-12-08).
+        "onboarding_completed": str(data.get("onboarding_completed") or "").strip(),
+    }
 
 
 def _status():

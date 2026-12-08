@@ -712,7 +712,7 @@ function buildPopup(done) {
       <img class="alpha-launch-logo" src="${logoSrc}" alt="Chronos Engine Logo" />
       <div class="alpha-launch-copy">
         <h2 class="alpha-launch-title">Chronos Engine</h2>
-        <p class="alpha-launch-subtitle">Alpha v0.2</p>
+        <p class="alpha-launch-subtitle">Alpha v0.3</p>
         <a class="alpha-launch-link" href="https://chronosengine.online" target="_blank" rel="noopener noreferrer">chronosengine.online</a>
         <div class="alpha-launch-credit">
           <img class="alpha-launch-credit-logo" src="${hiveLogoSrc}" alt="Hivemind Studio Logo" />

@@ -141,14 +141,20 @@ function injectStyles() {
       color: var(--chronos-text-muted);
       opacity: 0.85;
     }
+    /* The name on its own line, the two times under it (2026-12-08): with three
+       columns in a narrow card the time fields squeezed the name to an empty box. */
     .life-row {
       display: grid;
-      grid-template-columns: 1.4fr 1fr 1fr;
+      grid-template-columns: 1fr 1fr;
       gap: 8px;
       align-items: center;
     }
+    .life-row > .input:first-child {
+      grid-column: 1 / -1;
+    }
     .life-row .input, .life-row select {
       width: 100%;
+      min-width: 0;
     }
     .life-card input[type="text"],
     .life-card input[type="number"],
@@ -549,6 +555,19 @@ function collectBlocks(container) {
   return blocks;
 }
 
+// Work and School default to Monday to Friday in the row a ticked section starts with.
+const WEEKDAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri'];
+
+// Issue 36 (2026-12-08): a ticked section (Work, School, Commute, Exercise, a
+// custom anchor) used to start with no rows, so ticking it added nothing unless
+// "Add Block" was pressed, and the review did not say so. Now it starts with one
+// row: its name filled in, the times empty (Chronos does not invent hours), so
+// Apply asks for them or the row can be removed.
+function emptyAnchorBlock(anchorId) {
+  const days = (anchorId === 'work' || anchorId === 'school') ? WEEKDAY_KEYS.slice() : defaultDays();
+  return { label: getAnchorLabel(anchorId), start: '', end: '', days };
+}
+
 function ensureAnchorBlocks(anchorId) {
   if (anchorId === 'sleep' && (!state.blocks.sleep || !state.blocks.sleep.length)) {
     state.blocks.sleep = defaultSleepBlocks(state.sleepMode, state.sleepSplits);
@@ -556,6 +575,24 @@ function ensureAnchorBlocks(anchorId) {
   if (anchorId === 'meals' && (!state.blocks.meals || !state.blocks.meals.length)) {
     state.blocks.meals = defaultMealBlocks();
   }
+  if (anchorId !== 'sleep' && anchorId !== 'meals' && (!state.blocks[anchorId] || !state.blocks[anchorId].length)) {
+    state.blocks[anchorId] = [emptyAnchorBlock(anchorId)];
+  }
+}
+
+// The rows of a section as they are on screen now (state.blocks is only updated
+// on Next), for "Auto-add from Work/School" (issue 36, 2026-12-08).
+function liveAnchorBlocks(anchorId) {
+  const container = document.querySelector(`[data-anchor-container="${anchorId}"]`);
+  return container ? collectBlocks(container) : (state.blocks[anchorId] || []);
+}
+
+// The ticked sections with no row that has both times (issue 36).
+function anchorsWithoutTimes() {
+  return Array.from(state.selected).filter((anchorId) => {
+    const blocks = state.blocks[anchorId] || [];
+    return !blocks.some((block) => block.start && block.end);
+  });
 }
 
 function buildAnchorCard(anchorId, label) {
@@ -574,7 +611,12 @@ function buildAnchorCard(anchorId, label) {
     const autoBtn = createEl('button');
     autoBtn.textContent = 'Auto-add from Work/School (30m)';
     autoBtn.addEventListener('click', () => {
-      const sources = [...(state.blocks.work || []), ...(state.blocks.school || [])];
+      const sources = [...liveAnchorBlocks('work'), ...liveAnchorBlocks('school')];
+      // Replace the empty row the section starts with (issue 36), keep filled ones.
+      list.querySelectorAll('.life-card').forEach((card) => {
+        const payload = typeof card._getPayload === 'function' ? card._getPayload() : null;
+        if (payload && !payload.start && !payload.end) card.remove();
+      });
       sources.forEach(source => {
         const start = source.start;
         const end = source.end;
@@ -1101,6 +1143,12 @@ function render() {
       warn.textContent = 'Your weekly exercise is below 150 minutes. Consider adding some movement on most days.';
       summary.appendChild(warn);
     }
+    const noTimes = anchorsWithoutTimes();
+    if (noTimes.length) {
+      const warn = createEl('div', 'life-note life-warning');
+      warn.textContent = `No times yet for: ${noTimes.map(getAnchorLabel).join(', ')}. Go Back to fill them in, or untick them in Anchors.`;
+      summary.appendChild(warn);
+    }
 
     body.appendChild(summary);
 
@@ -1302,7 +1350,13 @@ function render() {
       const anchorBlocks = flattenAnchorBlocks();
       const missing = anchorBlocks.filter(block => block.start === '' || block.end === '');
       if (missing.length) {
-        statusLine.textContent = 'Please fill in start/end times for all anchors.';
+        const names = Array.from(new Set(missing.map(block => getAnchorLabel(block.anchorId))));
+        statusLine.textContent = `Please fill in start and end times for: ${names.join(', ')} (or remove those rows).`;
+        return;
+      }
+      const noTimes = anchorsWithoutTimes();
+      if (noTimes.length) {
+        statusLine.textContent = `No times yet for: ${noTimes.map(getAnchorLabel).join(', ')}. Add a block or untick it.`;
         return;
       }
       if (state.selected.has('meals') && (!state.blocks.meals || state.blocks.meals.length < 1)) {

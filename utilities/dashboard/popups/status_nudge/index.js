@@ -249,9 +249,24 @@ async function maybePrompt(done) {
   }, done);
 }
 
+// Issue 37 (2026-12-08): on a fresh install this card popped up over onboarding a
+// few seconds in. It now waits until no wizard is open (onboarding, Life Setup ...).
+function wizardOpen() {
+  return !!document.querySelector('.chronos-wizard-overlay, [data-wizard-overlay]');
+}
+
+async function whenNoWizard() {
+  while (wizardOpen()) {
+    await new Promise((resolve) => setTimeout(resolve, 5000));
+  }
+}
+
 function initStatusNudge() {
   if (typeof document === 'undefined') return;
-  const runner = (done)=> setTimeout(()=>maybePrompt(done), 3000);
+  const runner = (done)=> setTimeout(async ()=>{
+    await whenNoWizard();
+    try { await maybePrompt(done); } catch { done?.(); }
+  }, 3000);
   if (window.ChronosPopupQueue?.enqueue) window.ChronosPopupQueue.enqueue(runner);
   else runner(()=>{});
 }
