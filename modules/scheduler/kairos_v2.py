@@ -530,6 +530,15 @@ class KairosV2Scheduler:
         )
 
         candidate_summary = self._summarize_template_candidates(scored_templates, include_status=True)
+        # A block inside the template can name its own days (Life Setup's rows:
+        # Work Monday to Friday, Gym Tuesday and Thursday). A block whose own
+        # `days` leave out today is not part of today's day (2026-12-08; before,
+        # a block's own days were never read and Work was planned on Saturday).
+        if isinstance(chosen, dict) and isinstance(chosen.get("template"), dict):
+            left_out: List[str] = []
+            chosen = dict(chosen)
+            chosen["template"] = self._template_without_blocks_not_on(chosen["template"], weekday_name, left_out)
+            state.schedule["day_template_blocks_not_today"] = left_out
         state.schedule["day_template"] = chosen
         state.phase_notes["select_day_template"] = {
             "weekday_name": weekday_name,
@@ -560,6 +569,62 @@ class KairosV2Scheduler:
             ),
         )
         self._record_sleep_blocks(state, chosen)
+
+    _WEEKDAY_TOKENS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+
+    def _block_days_exclude(self, node: Dict[str, Any], weekday_name: str) -> bool:
+        """
+        Whether a template block's own `days` leave out this weekday.
+
+        No `days`, an empty list, or no value Kairos can read as a weekday (full
+        name or its first three letters, any case): the block is there every day,
+        so a typo never makes a block disappear silently.
+        """
+        days = node.get("days")
+        if isinstance(days, str):
+            days = [days]
+        if not isinstance(days, list):
+            return False
+        named = set()
+        for raw in days:
+            token = str(raw or "").strip().lower()[:3]
+            for weekday in self._WEEKDAY_TOKENS:
+                if token and weekday.startswith(token) and len(token) == 3:
+                    named.add(weekday)
+        if not named:
+            return False
+        return str(weekday_name or "").strip().lower() not in named
+
+    def _template_without_blocks_not_on(
+        self, template: Dict[str, Any], weekday_name: str, left_out: List[str]
+    ) -> Dict[str, Any]:
+        """
+        A copy of the template without the blocks (at any depth, in `children`
+        and `sequence`) whose own `days` leave out this weekday; their names are
+        added to `left_out`. The template's own `days` are not looked at here
+        (they decide whether it is chosen at all).
+        """
+        def prune(nodes: Any) -> Any:
+            if not isinstance(nodes, list):
+                return nodes
+            kept = []
+            for node in nodes:
+                if isinstance(node, dict):
+                    if self._block_days_exclude(node, weekday_name):
+                        left_out.append(str(node.get("name") or "").strip())
+                        continue
+                    node = dict(node)
+                    for key in ("children", "sequence"):
+                        if key in node:
+                            node[key] = prune(node[key])
+                kept.append(node)
+            return kept
+
+        copy = dict(template)
+        for key in ("children", "sequence"):
+            if key in copy:
+                copy[key] = prune(copy[key])
+        return copy
 
     def _template_names_weekday(self, template: Any, weekday_name: str) -> bool:
         """Whether a template's `days` names this weekday (not just "any day")."""

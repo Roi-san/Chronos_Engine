@@ -770,6 +770,119 @@ function collectStepData(stepEl) {
   });
 }
 
+// Issue 65 (decided by the pilot 2026-12-08: "its natural for lunch to sit
+// inside a work day"): a meal inside Work or School is not a conflict. The meal
+// wins those minutes: when saved, Work is split around it ("Work" 09:00-12:30,
+// "Work (after Lunch)" 13:00-17:00), so the plan never has two blocks at once.
+// Only meals, and only inside Work or School: any other overlap is still refused.
+const MEAL_HOSTS = new Set(['work', 'school']);
+
+function isMealInHost(a, b) {
+  return (a.anchorId === 'meals' && MEAL_HOSTS.has(b.anchorId))
+    || (b.anchorId === 'meals' && MEAL_HOSTS.has(a.anchorId));
+}
+
+function minutesToClock(total) {
+  const mins = ((total % 1440) + 1440) % 1440;
+  return `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
+}
+
+function blockDayRanges(block) {
+  const start = parseTimeToMinutes(block.start);
+  const duration = computeDurationMinutes(block.start, block.end);
+  if (start === null || duration === null) return [];
+  return normalizeDays(block.days || []).map(day => ({ day, start, end: start + duration }));
+}
+
+// "Lunch sits inside Work on MON, TUE: Work is split around it." for the review.
+function mealsInsideHosts(blocks) {
+  const notes = [];
+  const meals = blocks.filter(b => b.anchorId === 'meals');
+  const hosts = blocks.filter(b => MEAL_HOSTS.has(b.anchorId));
+  hosts.forEach(host => {
+    meals.forEach(meal => {
+      const days = [];
+      blockDayRanges(host).forEach(h => {
+        blockDayRanges(meal).forEach(m => {
+          if (m.day === h.day && m.start < h.end && m.end > h.start) days.push(h.day.toUpperCase());
+        });
+      });
+      if (days.length) {
+        const hostName = host.label || getAnchorLabel(host.anchorId);
+        notes.push(`${meal.label || 'A meal'} sits inside ${hostName} on ${days.join(', ')}: ${hostName} is split around it.`);
+      }
+    });
+  });
+  return notes;
+}
+
+// The blocks as they will be saved: Work and School cut around the meals inside
+// them, day by day; pieces that are the same on several days are one block with
+// those days.
+function splitHostsAroundMeals(blocks) {
+  const meals = blocks.filter(b => b.anchorId === 'meals');
+  const out = [];
+  blocks.forEach(block => {
+    if (!MEAL_HOSTS.has(block.anchorId) || !meals.length) {
+      out.push(block);
+      return;
+    }
+    const ranges = blockDayRanges(block);
+    if (!ranges.length) {
+      out.push(block);
+      return;
+    }
+    const pieces = new Map();
+    ranges.forEach(range => {
+      const cuts = [];
+      meals.forEach(meal => {
+        blockDayRanges(meal).forEach(m => {
+          if (m.day === range.day && m.start < range.end && m.end > range.start) cuts.push({ ...m, label: meal.label || 'Meal' });
+        });
+      });
+      cuts.sort((a, b) => a.start - b.start);
+      let cursor = range.start;
+      let after = null;
+      const segments = [];
+      cuts.forEach(cut => {
+        if (cut.start > cursor) segments.push({ start: cursor, end: cut.start, after });
+        cursor = Math.max(cursor, cut.end);
+        after = cut;
+      });
+      if (range.end > cursor) segments.push({ start: cursor, end: range.end, after });
+      segments.forEach(seg => {
+        const mealName = seg.after ? seg.after.label : null;
+        const key = `${seg.start}-${seg.end}-${mealName || ''}`;
+        if (!pieces.has(key)) pieces.set(key, { seg, mealName, days: [] });
+        pieces.get(key).days.push(range.day);
+      });
+    });
+    const hostName = block.label || getAnchorLabel(block.anchorId);
+    Array.from(pieces.values())
+      .sort((a, b) => a.seg.start - b.seg.start)
+      .forEach(piece => {
+        out.push({
+          ...block,
+          label: piece.mealName ? `${hostName} (after ${piece.mealName})` : hostName,
+          start: minutesToClock(piece.seg.start),
+          end: minutesToClock(piece.seg.end),
+          days: piece.days,
+        });
+      });
+  });
+  return out;
+}
+
+const FULL_DAY_NAMES = { mon: 'monday', tue: 'tuesday', wed: 'wednesday', thu: 'thursday', fri: 'friday', sat: 'saturday', sun: 'sunday' };
+
+// A row's days as saved on its block (Kairos reads them since 2026-12-08); every
+// day = no `days` (as before).
+function savedDays(days) {
+  const keys = Array.from(new Set(normalizeDays(days || []))).filter(k => FULL_DAY_NAMES[k]);
+  if (!keys.length || keys.length === 7) return null;
+  return DAY_LIST.map(d => d.key).filter(k => keys.includes(k)).map(k => FULL_DAY_NAMES[k]);
+}
+
 function computeAnchorConflicts(blocks) {
   const conflicts = [];
   const dayMap = {};
@@ -790,6 +903,7 @@ function computeAnchorConflicts(blocks) {
     for (let i = 0; i < sorted.length; i += 1) {
       for (let j = i + 1; j < sorted.length; j += 1) {
         if (sorted[j].start < sorted[i].end && sorted[j].end > sorted[i].start) {
+          if (isMealInHost(sorted[i], sorted[j])) continue;
           conflicts.push(`${sorted[i].label || 'Unnamed'} overlaps ${sorted[j].label || 'Unnamed'} on ${sorted[i].day.toUpperCase()}.`);
         }
       }
@@ -837,9 +951,10 @@ function summarizeExercise(blocks) {
   return weekly;
 }
 
-function buildAnchorEntries(blocks) {
+function buildAnchorEntries(rawBlocks) {
   const entries = [];
   const nameCounts = {};
+  const blocks = splitHostsAroundMeals(rawBlocks);
   blocks.forEach(block => {
     if (!block.start || !block.end) return;
     const duration = computeDurationMinutes(block.start, block.end);
@@ -865,6 +980,10 @@ function buildAnchorEntries(blocks) {
       category: block.anchorId,
       description: `${block.anchorId} anchor created by Life Setup wizard.`,
     });
+    // The row's days (before 2026-12-08 they were dropped here, so Work Monday
+    // to Friday was on every day). Every day: no `days`, as before.
+    const days = savedDays(block.days);
+    if (days) entries[entries.length - 1].days = days;
   });
   return entries;
 }
@@ -1282,6 +1401,12 @@ function render() {
         const li = createEl('li', null, item);
         list.appendChild(li);
       });
+      internalBox.appendChild(list);
+    }
+    const mealNotes = mealsInsideHosts(flattenAnchorBlocks());
+    if (mealNotes.length) {
+      const list = createEl('ul');
+      mealNotes.forEach(item => list.appendChild(createEl('li', null, item)));
       internalBox.appendChild(list);
     }
 

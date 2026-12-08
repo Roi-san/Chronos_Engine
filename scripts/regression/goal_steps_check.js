@@ -91,6 +91,31 @@ const STEPS = ['Pick a course', 'Book the A1 test', 'Learn 500 words'];
   console.log('Wizard says:', await status());
   await onDisk('On disk after ticking the third and saving again:');
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/goal_steps_saved.png` });
+
+  // A goal with only names (2026-12-08, issue 37: the description, the success
+  // metrics and a milestone's definition of done are optional; Kairos never
+  // reads them). Each step must let you on with them empty.
+  await page.evaluate(() => document.querySelectorAll('.chronos-wizard-overlay').forEach(el => el.remove()));
+  await launch({});
+  await page.waitForTimeout(1200);
+  await wiz.locator('[data-field="goal.name"]').fill('Run a 10k');
+  const stepTitles = [];
+  for (let i = 0; i < 3; i++) {
+    await next();
+    stepTitles.push((await wiz.locator('.section-header').first().textContent().catch(() => '')).trim());
+  }
+  console.log('Names only: steps reached:', JSON.stringify(stepTitles), '| status:', JSON.stringify(await status()));
+  const card3 = wiz.locator('.milestone-card').first();
+  await card3.locator('[data-milestone-field="name"]').fill('First 5k');
+  await card3.locator('[data-milestone-field="steps"]').fill('Run 3 km\nRun 5 km');
+  await next();
+  await wiz.locator('[data-action="create"]').click();
+  await page.waitForTimeout(4000);
+  console.log('Names only: wizard says:', await status());
+  const g = await item('goal', 'Run a 10k');
+  const m3 = await item('milestone', 'First 5k');
+  const t3 = await item('task', 'Run 3 km');
+  console.log(`Names only on disk: goal=${!!g} description=${JSON.stringify(g && g.description)} milestones=${JSON.stringify(g && (g.milestones || []).map(x => x.name))}; milestone=${!!m3} goal=${m3 && m3.goal} description=${JSON.stringify(m3 && m3.description)}; task "Run 3 km"=${!!t3} milestone=${t3 && t3.milestone}`);
   console.log('page errors:', errors.length ? '\n  ' + errors.join('\n  ') : 'none');
   await browser.close();
 })().catch(e => { console.error('CHECK FAILED:', e); process.exit(1); });

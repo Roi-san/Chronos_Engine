@@ -627,14 +627,17 @@ function toYaml(value, indent = 0){
 
 function buildGoalPayload(state){
   if (!state?.goal?.name?.trim()) throw new Error('Goal name is required.');
-  if (!state.goal.description?.trim()) throw new Error('Add a short description.');
   const name = state.goal.name.trim();
+  // The description, the success metrics and a milestone's "definition of done"
+  // are notes for you: Kairos never reads them (it reads priority, dates, status,
+  // linked items and a milestone's key steps). Optional since 2026-12-08 (the
+  // pilot: "if not then absolutely make that optional"; issue 37).
   const base = {
     type: 'goal',
     name,
     status: 'planned',
-    description: state.goal.description.trim(),
   };
+  if (state.goal.description?.trim()) base.description = state.goal.description.trim();
   if (state.goal.category?.trim()) base.category = state.goal.category.trim();
   if (state.goal.priority?.trim()) base.priority = state.goal.priority.trim();
   if (state.goal.why?.trim()) base.why = state.goal.why.trim();
@@ -670,14 +673,13 @@ function buildGoalPayload(state){
   const milestones = state.milestones
     .map((m, idx) => {
       if (!m.name?.trim()) return null;
-      if (!m.summary?.trim()) return null;
       const steps = listFromMultiline(m.steps);
       const entry = {
         id: slugify(m.name) || `milestone_${idx + 1}`,
         name: m.name.trim(),
-        description: m.summary.trim(),
         weight: Number(m.weight) || 1,
       };
+      if (m.summary?.trim()) entry.description = m.summary.trim();
       if (m.target_date) entry.due_date = m.target_date;
       // The success signal is a note (`metric`); the milestone measures itself from
       // its key steps, which become tasks (D10, 2026-12-07). It used to be written
@@ -696,9 +698,11 @@ function buildGoalPayload(state){
       return entry;
     })
     .filter(Boolean);
-  if (!milestones.length) throw new Error('Add at least one milestone.');
-  base.milestones = milestones;
   const linkedMilestones = collectMilestoneLinks(state);
+  // Linking an existing milestone is enough (the step check already said so;
+  // saving used to refuse it, 2026-12-08).
+  if (!milestones.length && !linkedMilestones.length) throw new Error('Add or link at least one milestone.');
+  if (milestones.length) base.milestones = milestones;
   if (linkedMilestones.length) base.linked_milestones = linkedMilestones;
   const custom = parseCustomPropertiesBlock(state.goal.customProperties || '');
   if (custom.errors.length) throw new Error(`Custom properties invalid: ${custom.errors[0]}`);
@@ -712,12 +716,11 @@ function validateStep(index, state){
   if (!state) return { valid: false, message: '' };
   if (index === 0){
     if (!state.goal.name?.trim()) return { valid: false, message: 'Name your goal to continue.' };
-    if (!state.goal.description?.trim()) return { valid: false, message: 'Add a short description.' };
     return { valid: true };
   }
   if (index === 1){
-    const metrics = state.metrics.filter(m => m.label.trim() && (m.target.trim() || m.notes.trim()));
-    if (!metrics.length) return { valid: false, message: 'Capture at least one success metric or signal.' };
+    // Optional (2026-12-08): a metric is a note; one started without a target or
+    // notes is left out when saved.
     return { valid: true };
   }
   if (index === 2){
@@ -732,7 +735,6 @@ function validateStep(index, state){
     const authored = (state.milestones || []).filter(m => m.name.trim());
     const linkedExisting = normalizeNameList(state?.milestoneLinks?.selectedExisting || []);
     if (!authored.length && !linkedExisting.length) return { valid: false, message: 'Add or link at least one milestone.' };
-    if (authored.some(m => !m.summary.trim())) return { valid: false, message: 'Describe each authored milestone.' };
     return { valid: true };
   }
   if (index === STEP_DEFS.length - 1){
@@ -797,7 +799,7 @@ function renderVisionStep(container, state){
       <label>Focus tags<span class="hint">Comma separated (projects, health, etc.).</span><input type="text" data-field="goal.tags" value="${escapeAttr(state.goal.tags)}" placeholder="project, q1, shipping" /></label>
     </div>
     <div class="form-grid">
-      <label>Description<textarea data-field="goal.description">${escapeHtml(state.goal.description)}</textarea></label>
+      <label>Description (optional)<textarea data-field="goal.description">${escapeHtml(state.goal.description)}</textarea></label>
       <label>Why it matters<textarea data-field="goal.why" placeholder="What improves if you hit this goal?">${escapeHtml(state.goal.why)}</textarea></label>
       <label>Custom properties
         <span class="hint">Optional. One per line using <code>key: value</code> (example: <code>whatever: stuff</code>).</span>
@@ -829,7 +831,7 @@ function renderSignalsStep(container, state){
   container.innerHTML = `
     <div>
       <h2 class="section-header">Define success signals</h2>
-      <p class="hint">Create metrics or qualitative signals that indicate the goal is trending in the right direction.</p>
+      <p class="hint">Optional: metrics or signals that show the goal is moving. They are notes for you; Chronos plans from the milestones' key steps.</p>
     </div>
     <div class="metric-list"></div>
     <button class="primary" type="button" data-add-metric>Add success metric</button>
@@ -1058,7 +1060,7 @@ function renderMilestonesStep(container, state){
         <label>Weight<input type="number" min="1" max="5" data-milestone-field="weight" value="${escapeAttr(mile.weight)}" /></label>
       </div>
       <div class="form-grid">
-        <label>Definition of done<textarea data-milestone-field="summary" placeholder="What does success look like?">${escapeHtml(mile.summary)}</textarea></label>
+        <label>Definition of done (optional)<textarea data-milestone-field="summary" placeholder="What does success look like?">${escapeHtml(mile.summary)}</textarea></label>
         <label>Success signal (a note)<input type="text" data-milestone-field="metric" value="${escapeAttr(mile.metric)}" placeholder="e.g., 25 engaged testers" /></label>
         <label>Key steps (one per line)
           <span class="hint">Each ticked step becomes a task linked to this goal, and the milestone moves as you finish them.</span>

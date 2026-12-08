@@ -7,7 +7,9 @@
 //      Home's "Introduce yourself" ticked, profile.onboarding_completed on disk;
 //   3. Life Setup: ticked Work / Commute / Exercise start with a row (name, no
 //      times); the review and Apply name what has no times; Commute's auto-add
-//      reads Work's times from the screen; the saved template on disk;
+//      reads Work's times from the screen; the saved template on disk; Work
+//      09:00-17:00 with Lunch inside it is saved split around Lunch, with the
+//      row's days (issue 65 and the rows' days, 2026-12-08);
 //   4. Home: a habit with a Cyrillic name captured, planned and Done; its
 //      history on disk (issue 35);
 //   5. the Today widget: only switches that work are shown (issue 11).
@@ -119,22 +121,24 @@ function check(label, ok, detail = '') {
   await lsNext();
   const applyMsg = await lsStatus();
   check('Apply refuses and names them', /Work/.test(applyMsg) && /Exercise/.test(applyMsg), applyMsg);
-  // Back: Work 09:00-12:00, Commute from Work, Exercise row removed. (Not 09:00-17:00:
-  // Life Setup's default Lunch, 12:30-13:00 every day, falls inside it, and Life Setup
-  // refuses overlapping anchors; issue 65, a question for the pilot.)
+  // Back: Work 09:00-17:00, Commute from Work, Exercise row removed. Life Setup's
+  // default Lunch (12:30-13:00, every day) sits inside Work: since issue 65 (the
+  // pilot, 2026-12-08) that is allowed and Work is saved split around it.
   await lsBack();
   await workRow.locator('input[type=time]').nth(0).fill('09:00');
-  await workRow.locator('input[type=time]').nth(1).fill('12:00');
+  await workRow.locator('input[type=time]').nth(1).fill('17:00');
   await ls.locator('[data-anchor-container="commute"] button', { hasText: /Auto-add/ }).click();
   await page.waitForTimeout(500);
   const commute = await ls.locator('[data-anchor-container="commute"] .life-card[data-anchor="commute"]').evaluateAll((rows) => rows.map((r) => {
     const t = [...r.querySelectorAll('input[type=time]')].map((e) => e.value);
     return `${r.querySelector('input.input')?.value} ${t.join('-')}`;
   }));
-  check('Commute auto-add reads Work from the screen and replaces the empty row', commute.length === 2 && /08:30-09:00/.test(commute[0]) && /12:00-12:30/.test(commute[1]), JSON.stringify(commute));
+  check('Commute auto-add reads Work from the screen and replaces the empty row', commute.length === 2 && /08:30-09:00/.test(commute[0]) && /17:00-17:30/.test(commute[1]), JSON.stringify(commute));
   await exRows.first().locator('button', { hasText: /^Remove$/ }).click();
   await lsNext();
   const reviewWarn2 = clean(await ls.locator('.life-warning', { hasText: 'No times yet' }).first().textContent().catch(() => ''));
+  const overlapNote = clean(await ls.locator('.life-conflicts').first().textContent().catch(() => ''));
+  check('the review: no overlap refused, Lunch inside Work is split around', /No anchor overlaps/.test(overlapNote) && /Lunch sits inside Work on MON, TUE, WED, THU, FRI: Work is split around it/.test(overlapNote), overlapNote);
   check('with the Exercise row removed, the review says Exercise has no times', /Exercise/.test(reviewWarn2) && !/Work/.test(reviewWarn2), reviewWarn2);
   await lsNext();
   check('Apply refuses a ticked section with no rows', /Exercise/.test(await lsStatus()), await lsStatus());
@@ -147,8 +151,22 @@ function check(label, ok, detail = '') {
   const dayDir = path.join(EXPORT, 'user', 'days');
   const dayFiles = fs.existsSync(dayDir) ? fs.readdirSync(dayDir) : [];
   const dayText = dayFiles.map((f) => fs.readFileSync(path.join(dayDir, f), 'utf8')).join('\n');
-  check('the day template on disk has Work 09:00-12:00 and both commutes', /name: Work/.test(dayText) && /'?09:00'?/.test(dayText) && /Commute \(before Work\)/.test(dayText) && /Commute \(after Work\)/.test(dayText),
+  check('the day template on disk has Work and both commutes', /name: Work/.test(dayText) && /Commute \(before Work\)/.test(dayText) && /Commute \(after Work\)/.test(dayText),
     `files ${dayFiles.join(', ')}`);
+  // Read the saved blocks with PyYAML (issue 65 and the rows' days, 2026-12-08).
+  const readBlocks = [
+    'import sys, yaml, json, glob, os',
+    'out = {}',
+    'for f in glob.glob(os.path.join(sys.argv[1], "*.yml")):',
+    '    for c in (yaml.safe_load(open(f, encoding="utf-8")) or {}).get("children") or []:',
+    '        out[c.get("name")] = [str(c.get("start_time")), str(c.get("end_time")), c.get("days")]',
+    'print(json.dumps(out))',
+  ].join('\n');
+  const saved = JSON.parse(require('child_process').execFileSync('python', ['-c', readBlocks, dayDir]).toString());
+  const weekdays = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'];
+  check('Work is saved split around Lunch, Monday to Friday', JSON.stringify(saved['Work']) === JSON.stringify(['09:00', '12:30', weekdays])
+    && JSON.stringify(saved['Work (after Lunch)']) === JSON.stringify(['13:00', '17:00', weekdays]), JSON.stringify({ Work: saved['Work'], after: saved['Work (after Lunch)'] }));
+  check('an every-day row (Lunch) is saved with no days', saved['Lunch'] && saved['Lunch'][2] === null, JSON.stringify(saved['Lunch']));
   await page.evaluate(() => document.querySelectorAll('[data-wizard-overlay]').forEach((el) => el.remove()));
 
   // 4. A Cyrillic habit: capture, plan, Done, history on disk.
