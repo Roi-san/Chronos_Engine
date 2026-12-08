@@ -61,6 +61,8 @@ Identical dumps mean the change did not move anything in those fake lives. When 
 
 `honest_failures_check.js` (2026-12-07, issue 23) captures a task on Home, plans the day, hides the day's plan file and presses Done: Home must give the reason ("Could not update ... There is no plan for <date> yet") and the day's log on disk must not have the task; then it puts the plan back, presses Done again and checks the log. Usage: `node honest_failures_check.js <base url> <export dir> <screenshot dir>` (it renames the plan file in the export, so pass the export's folder).
 
+`fresh_install_check.js` (2026-12-08, roadmap phase 2; issues 35, 36, 37, 11, 66) walks a fresh install as a new friend meets it, against an export with an empty `user/` folder: the splash (version, newest changelog entry), onboarding with no status card over it, Home's "Introduce yourself" ticked, Life Setup (a ticked section's first row has its name; the review and Apply name sections without times; Commute's auto-add), the day template on disk, a habit with a Cyrillic name planned and marked Done (its history on disk), and the Today widget's options (hidden ones hidden; Buffers and Quick wins reach the run). Twenty checks, each printed PASS or FAIL; it uses Work 09:00-12:00 because a 9-to-5 Work block is refused next to the default Lunch (#65). Run it as `NODE_PATH=<scratch>/node_modules node scripts/regression/fresh_install_check.js <base url> <export dir> <screenshot dir>`.
+
 ```bash
 npm install playwright-core@1.48.2            # in any scratch folder
 cd <export> && CHRONOS_DASH_PORT=8799 python utilities/dashboard/server.py &

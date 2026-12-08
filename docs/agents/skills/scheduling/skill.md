@@ -56,7 +56,7 @@ Read by Kairos v2:
 - `timer_profile:<name>`: passed to the timer handoff.
 - `repair-trim:true|false`, `repair-cut:true|false`, `repair-min-duration:N`, `repair-cut-threshold:N`: overflow relief.
 
-Parsed by `today` but ignored by Kairos v2 (2026-11-18): `buffers:`, `breaks:`, `sprints:`, `ignore-trends`, `quickwins:N`, `status-threshold:`, `days:N`. Quick wins still run from `user/settings/quick_wins_settings.yml`, and breathing room comes from `user/settings/buffer_settings.yml`.
+Read by Kairos v2 since 2026-12-08 (issue 11): `buffers:false` (no breathing room this run) and `quickwins:N` (longest quick win this run, 0 = none). Parsed by `today` but ignored by Kairos v2 (2026-11-18): `breaks:`, `sprints:`, `ignore-trends`, `status-threshold:`, `days:N`. Without `quickwins:N`, quick wins run from `user/settings/quick_wins_settings.yml`, and breathing room comes from `user/settings/buffer_settings.yml`.
 
 ## Scheduling Input Levers
 
@@ -170,7 +170,7 @@ Rule:
 - Log reality first, then reschedule.
 
 ## Buffers, Breaks, and Timer Alignment
-- Kairos v2 does not insert synthetic buffer or break blocks (`buffers:` and `breaks:` are ignored). It leaves breathing room between items and around fixed blocks from `buffer_settings.yml` (`global_dynamic_buffer`), only where the day has spare time (`docs/scheduling/gaps_and_breathing_room.md`).
+- Kairos v2 does not insert synthetic buffer or break blocks (`breaks:` is ignored; `buffers:false` turns breathing room off for that run). It leaves breathing room between items and around fixed blocks from `buffer_settings.yml` (`global_dynamic_buffer`), only where the day has spare time (`docs/scheduling/gaps_and_breathing_room.md`).
 - Authored `subtype: buffer` blocks absorb overflow. Authored `subtype: break` blocks keep their time.
 - In timer schedule mode, break/buffer blocks are treated as break phases (non-completable).
 - Do not treat buffer/break blocks as normal completion targets.

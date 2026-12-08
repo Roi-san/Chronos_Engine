@@ -154,7 +154,9 @@ The central command for daily management.
 - `timer_profile:<profile_name>`
 - `repair-trim:true|false`, `repair-cut:true|false`, `repair-min-duration:N`, `repair-cut-threshold:N`
 
-**Parsed but ignored by Kairos v2 (2026-11-18):** `buffers:`, `breaks:`, `sprints:`, `ignore-trends`, `quickwins:N`, `status-threshold:`, `days:N`. Quick wins run from `quick_wins_settings.yml`; breathing room comes from `buffer_settings.yml` (`docs/scheduling/gaps_and_breathing_room.md`).
+**Read by Kairos v2 (2026-12-08, issue 11):** `buffers:false` turns breathing room off for that run (`buffers:true` or nothing: as `buffer_settings.yml` says); `quickwins:N` sets the longest quick win for that run (0 = none; nothing: `max_minutes` in `quick_wins_settings.yml`).
+
+**Parsed but ignored by Kairos v2 (2026-11-18):** `breaks:`, `sprints:`, `ignore-trends`, `status-threshold:`, `days:N`. Breathing room comes from `buffer_settings.yml` (`docs/scheduling/gaps_and_breathing_room.md`).
 
 ### `tomorrow`
 Previews the schedule for tomorrow (or a specified offset).
