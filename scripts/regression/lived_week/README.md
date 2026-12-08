@@ -20,6 +20,7 @@ Seven simulated days of a pilot-like life, driven through Home in headless Chrom
 | Sat 10:35 | Check-in (all missed set to skipped), capture an appointment for 16:00 today, plan, then Done on every item by following Right now. `d6b`: Done on the appointment at 16:05. |
 | Sun 23:30 | First open at 23:30: plan (only Journal fits). Then 00:20 Monday, past a midnight bedtime: Home and the check-in. |
 | Mon 10:40 (`d8`, added 2026-12-07 for issue 63) | Dismiss the check-in, plan, Skip the first item, re-plan (it drops out of the plan), then **Did it** on its row in Today; the log must say completed and the history must have the day. |
+| Mon 11:30 (`d9`, added 2026-12-08 for issue 64) | The check-in opened by hand; the Day picker; Thursday 17 (never opened) picked and Stretch logged as done there. Thursday's log must have only Stretch (an older day is not auto-missed by looking), and Stretch's streak is counted again from its history (6). |
 
 ## Run it
 
@@ -34,7 +35,7 @@ mkdir -p $S/week/user/days $S/week/user/tasks $S/week/user/habits
 python -c "import time; open('$S/fc.txt','w').write('2026-12-14T10:40:00 %f' % time.time())"
 cd $S/week && CHRONOS_FAKE_CLOCK=$S/fc.txt PYTHONPATH=<repo>/scripts/regression/lived_week/fakeclock \
   CHRONOS_DASH_PORT=8799 python utilities/dashboard/server.py &
-for d in d1 d2 d3 d5 d6 d6b d7 d8; do
+for d in d1 d2 d3 d5 d6 d6b d7 d8 d9; do
   NODE_PATH=<pw>/node_modules node <repo>/scripts/regression/lived_week/week.js \
     http://127.0.0.1:8799 $S/week $S/fc.txt $S/shots $d | tee $S/$d.log
 done

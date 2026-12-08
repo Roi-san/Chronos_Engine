@@ -77,7 +77,7 @@ The pilot's answers, in their words, and what was built. Every new rule has a se
 
 How "morning things" are told apart (the pilot's question for #61): by the item's "When" (the `when` field; Home's capture box writes it). Every item with a part of the day gets the rule, not only morning ones, so an evening Read is shortened to fit the evening the same way. A routine placed on the day template has a clock time, not a part: when its slot passes it follows D4 (back within 3 hours, then "Missed today").
 
-What the forgiving streak does not forgive: a day with nothing logged. In this week Thursday had nothing (the app was not opened), so Stretch still restarted at 1 on Saturday even with the new rule; the Yesterday check-in only covers yesterday. Whether a day the app was not opened should count as skipped is a separate question, now in the tracker as #64.
+What the forgiving streak does not forgive: a day with nothing logged. In this week Thursday had nothing (the app was not opened), so Stretch still restarted at 1 on Saturday even with the new rule; the Yesterday check-in only covers yesterday. Whether a day the app was not opened should count as skipped is a separate question, now in the tracker as #64. (Decided and built 2026-12-08, `52a21f9`: one free day, and days can be logged up to 7 days back; see "Issue 64" at the end.)
 
 ### The second run
 
@@ -90,3 +90,18 @@ The same seven days, on `161c50d` (a fresh export of the working tree, the same 
 - Everything that held in the first run held again (capture, the appointment lock and #58, D3, D4, recurring, commitments, points, live streaks, the check-in rule).
 
 Checks: full suite **754 passed, 0 failed** (718 + 36 new; 25 of the new failed before the change); the six regression dumps identical; docs drift check passed.
+
+## Issue 64: a day not opened, and logging it later (2026-12-08, `52a21f9`)
+
+The pilot's answer: a day with nothing logged "shouldnt be penalised that much. i should have the option to backlog check in things. but if i skip 2 or more days ... the streak should go to 0". Built: one free day for a daily item (or one on listed weekdays), at most one in any 7 days; weekly items get none; streaks counted from the history; the Yesterday check-in can be opened for any of the last 7 days (`docs/scheduling/recurrence_design.md`, "One free day").
+
+### The third run
+
+The same week on `52a21f9` (a fresh export of the working tree, the same template and tasks), plus a new day `d9` (Monday 21, 11:30: the check-in opened by hand, Thursday 17 picked, Stretch logged as done there). No page errors on any day.
+
+- **Saturday**: Stretch 4 (done Monday to Wednesday, Thursday not opened = the free day, Friday skipped, Saturday done). In the first two runs: 1.
+- **Read and Run on Friday**: 1. Read and Run were not done Wednesday or Thursday: two empty days end a streak.
+- **Monday (`d8`)**: Stretch 1. Sunday was empty, 3 days after Thursday's free day: one free day in any 7 days.
+- **`d9`**: the Day picker offered Yesterday (Sunday 20) back to Monday 14; Thursday loaded as "Check-in: 2026-12-17 | Nothing changes until you apply" with no rows (no plan that day) and nothing auto-missed; Apply wrote only `Stretch: completed` to Thursday's log and 2026-12-17 into Stretch's history. Stretch's streak became **6**, on disk and in the Habit Tracker (Monday to Thursday, Friday skipped, Saturday, Sunday now the free day, Monday); `last_completed` stayed Monday 21.
+
+Checks: full suite **769 passed, 0 failed** (754 + 15 new; 9 of the new failed before the change; 11 older expectations that one empty day breaks a streak updated, each with a dated note); the six regression dumps identical (streaks do not change plans).
