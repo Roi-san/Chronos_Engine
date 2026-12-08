@@ -116,6 +116,11 @@ function injectStyles() {
     .home-capture-more { grid-column:1 / -1; display:flex; gap:10px; flex-wrap:wrap; }
     .home-capture-more label { display:flex; flex-direction:column; gap:4px; font-size:11px; color:var(--chronos-text-muted, #9ca7bd); min-width:120px; flex:1 1 140px; }
     .home-capture-more label[hidden] { display:none; }
+    .home-capture-more > .home-days { display:flex; flex-direction:column; gap:4px; font-size:11px; color:var(--chronos-text-muted, #9ca7bd); flex:2 1 260px; }
+    .home-capture-more > .home-days[hidden], .home-capture-more > .home-check[hidden] { display:none; }
+    .home-days-row { display:flex; gap:6px; flex-wrap:wrap; align-items:center; min-height:36px; }
+    .home-capture-more .home-days label.home-day, .home-capture-more label.home-check { display:inline-flex; flex-direction:row; align-items:center; gap:4px; min-width:0; flex:0 0 auto; font-size:12px; color:var(--chronos-text, #e8edf7); }
+    .home-capture-more label.home-check { align-self:flex-end; min-height:36px; }
     .home-why { margin:10px 0 0; padding:0; list-style:none; display:flex; flex-direction:column; gap:3px; font-size:12px; color:var(--chronos-warning, #ffbe5c); }
     .home-saved { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px; }
     .home-saved li { display:grid; grid-template-columns:1fr auto; gap:4px 10px; align-items:center; padding:8px 10px; border-radius:10px; background:var(--chronos-surface-soft, rgba(255,255,255,0.04)); }
@@ -386,6 +391,8 @@ export function mount(el, context) {
       when: form.when?.value || '',
       atTime: form.at_time?.value || '',
       frequency: form.frequency?.value || '',
+      days: Array.from(form.querySelectorAll('input[name=days]:checked')).map((el) => el.value),
+      spreadOut: !!form.spread_out?.checked,
       period: form.period?.value || 'week',
       target: form.target?.value || '',
       onDate: form.on_date?.value || '',
@@ -395,6 +402,9 @@ export function mount(el, context) {
       if (!name) return { note: { text: 'Type what is on your mind first.', tone: 'error' } };
       if (type === 'commitment' && (!extra.target || extra.times < 1)) {
         return { note: { text: 'A commitment needs a number and the habit or task it counts, e.g. 3 per week of "Gym session".', tone: 'error' } };
+      }
+      if (type === 'habit' && extra.frequency === 'days' && !extra.miniOf && !extra.days.length) {
+        return { note: { text: 'Tick the days it comes up on, or pick another "How often".', tone: 'error' } };
       }
       if (type === 'appointment' && (!extra.onDate || !extra.onTime)) {
         return { note: { text: 'An appointment needs a date and a time: Chronos keeps that time free for it.', tone: 'error' } };
@@ -419,6 +429,11 @@ export function mount(el, context) {
       }
       // How often (D2). Empty = no rhythm of its own: only a goal or commitment brings it in.
       if (type === 'habit' && extra.frequency) properties.frequency = extra.frequency === 'none' ? '' : extra.frequency;
+      // On certain days: the full day names, as Kairos reads them (issue 26).
+      if (type === 'habit' && extra.frequency === 'days') properties.frequency = extra.days.join(', ');
+      // A lighter version: no rhythm of its own (issue 69). Before, it got the
+      // default "Every day" and its own daily streak.
+      if (type === 'habit' && extra.miniOf) properties.frequency = '';
       // An appointment is locked in place on its date at its time (issue 17, 2026-12-07).
       // Same fields as the Clock widget writes: date, time, duration in minutes.
       if (type === 'appointment') {
@@ -431,6 +446,7 @@ export function mount(el, context) {
         properties.status = 'active';
         properties.rule = { kind: 'frequency', times: extra.times, period: extra.period };
         properties.targets = [{ type: targetType, name: rest.join(':') }];
+        if (extra.spreadOut) properties.spread_out = true;
       }
       const result = await postJSON('/api/item', { type, name, properties });
       // The engine reports a gated type as a successful command whose output says "disabled".
@@ -739,12 +755,20 @@ export function mount(el, context) {
   function syncCaptureFields(form) {
     const type = form.type.value;
     form.duration.disabled = !['task', 'habit', 'appointment'].includes(type);
-    form.querySelectorAll('.home-capture-more label').forEach((label) => {
+    form.querySelectorAll('.home-capture-more > [data-for]').forEach((label) => {
       label.hidden = !(label.getAttribute('data-for') || '').split(' ').includes(type);
     });
+    // The days, only for "On certain days…" (issue 26).
+    const days = form.querySelector('[data-often="days"]');
+    if (days && form.frequency?.value !== 'days') days.hidden = true;
     // The clock field only for "At a time…".
     const at = form.querySelector('[data-when="at"]');
     if (at && form.when?.value !== 'at') at.hidden = true;
+    // A lighter version has no rhythm of its own (issue 69, 2026-12-08): it is
+    // planned only in place of its full version, on a day that one is too much.
+    const often = form.frequency?.closest('label');
+    if (often && form.mini_of?.value) often.hidden = true;
+    if (days && form.mini_of?.value) days.hidden = true;
   }
 
   function renderCapture(s) {
@@ -767,13 +791,22 @@ export function mount(el, context) {
         h('label', { 'data-for': 'task habit' }, 'For goal',
           h('select', { class: 'home-select', name: 'goal' }, h('option', { value: '', text: '(none)' }),
             goals.map((g) => h('option', { value: g.name, text: g.name })))),
-        h('label', { 'data-for': 'task habit', title: 'On a day when the full version does not fit your energy or health, Chronos schedules this one instead, and it still counts.' }, 'Lighter version of',
-          h('select', { class: 'home-select', name: 'mini_of' }, h('option', { value: '', text: '(none)' }),
+        h('label', { 'data-for': 'task habit', title: 'On a day when the full version does not fit your energy or health, Chronos schedules this one instead, and it still counts: for commitments and for the streak of the full version. It is never planned on its own.' }, 'Lighter version of',
+          h('select', { class: 'home-select', name: 'mini_of', onchange: () => syncCaptureFields(form) }, h('option', { value: '', text: '(none)' }),
             doable.map((d) => h('option', { value: d.name, text: d.name })))),
         h('label', { 'data-for': 'habit', title: 'How often it comes back on its own. Once a week or less often: it shows up until done, spread over the period.' }, 'How often',
-          h('select', { class: 'home-select', name: 'frequency' },
-            [['daily', 'Every day'], ['weekly', 'Once a week'], ['monthly', 'Once a month'], ['quarterly', 'Once a quarter'], ['yearly', 'Once a year'], ['none', 'Only when a goal or commitment asks']]
+          h('select', { class: 'home-select', name: 'frequency', onchange: () => syncCaptureFields(form) },
+            [['daily', 'Every day'], ['days', 'On certain days…'], ['weekly', 'Once a week'], ['monthly', 'Once a month'], ['quarterly', 'Once a quarter'], ['yearly', 'Once a year'], ['none', 'Only when a goal or commitment asks']]
               .map(([value, label]) => h('option', { value, text: label, selected: value === 'daily' })))),
+        // On certain days (issue 26, 2026-12-08): saved as the full day names
+        // ("monday, thursday"), which Kairos reads; before, only Life Setup and the
+        // item's file could say this.
+        h('div', { 'data-for': 'habit', 'data-often': 'days', class: 'home-days', title: 'It comes up on these days only.' },
+          h('span', { text: 'On' }),
+          h('div', { class: 'home-days-row' },
+            [['monday', 'Mon'], ['tuesday', 'Tue'], ['wednesday', 'Wed'], ['thursday', 'Thu'], ['friday', 'Fri'], ['saturday', 'Sat'], ['sunday', 'Sun']]
+              .map(([value, label]) => h('label', { class: 'home-day' },
+                h('input', { type: 'checkbox', name: 'days', value }), label)))),
         h('label', { 'data-for': 'task habit', title: 'A wish: Chronos keeps it when there is room, otherwise it plans it in free time and says why.' }, 'When',
           h('select', { class: 'home-select', name: 'when', onchange: () => syncCaptureFields(form) },
             [['', 'Any time'], ['morning', 'Morning'], ['afternoon', 'Afternoon'], ['evening', 'Evening'], ['before bed', 'Before bed'], ['at', 'At a time…']]
@@ -797,6 +830,9 @@ export function mount(el, context) {
         h('label', { 'data-for': 'commitment' }, 'Of',
           h('select', { class: 'home-select', name: 'target' }, h('option', { value: '', text: doable.length ? 'choose…' : 'add a habit or task first' }),
             doable.map((d) => h('option', { value: `${d.type}:${d.name}`, text: `${d.name} (${d.type})` })))),
+        // Spread out (issue 74, 2026-12-08): good for Gym, not for everything, so a choice.
+        h('label', { 'data-for': 'commitment', class: 'home-check', title: 'After you do one, Chronos waits a day before asking for the next, as long as the period still has room. Without it, it asks every day until done.' },
+          h('input', { type: 'checkbox', name: 'spread_out', value: 'yes' }), 'Spread out'),
       ),
     );
     syncCaptureFields(form);
@@ -822,10 +858,17 @@ export function mount(el, context) {
         : info.days_left < 0 ? `${-info.days_left}d overdue` : info.days_left === 0 ? 'due today' : `${info.days_left}d left`;
       return `${when} · ${info.linked_items ? `${info.linked_items} linked` : 'nothing linked yet'}`;
     };
+    // A "how often" Kairos cannot read: never planned, so Home names it (issue 26).
+    const rhythmNotice = (items) => {
+      const bad = items.filter((item) => item.rhythm_unreadable);
+      if (!bad.length) return '';
+      const names = bad.map((item) => `${item.name} ("${Array.isArray(item.frequency) ? item.frequency.join(', ') : item.frequency}")`).join(', ');
+      return `Chronos cannot read how often ${bad.length === 1 ? 'this comes' : 'these come'} back, so it never plans ${bad.length === 1 ? 'it' : 'them'}: ${names}. In Manage, use daily, weekly, monthly, quarterly, yearly, or day names such as "monday, thursday".`;
+    };
     const commitmentMeta = (item) => {
       const info = commitmentInfo[String(item.name).toLowerCase()];
       if (!info) return 'no rule set, so it is not scheduled';
-      const label = { met: 'met', on_track: 'on track', tightening: 'tightening', at_risk: 'at risk', last_chance: 'last chance', behind: 'behind' }[info.state] || info.state;
+      const label = { met: 'met', on_track: 'on track', tightening: 'tightening', at_risk: 'at risk', last_chance: 'last chance', behind: 'behind', resting: 'resting today (spread out)' }[info.state] || info.state;
       return `${info.progress}/${info.required} ${info.period === 'day' ? 'today' : `this ${info.period}`} · ${label}`;
     };
     return [
@@ -845,7 +888,7 @@ export function mount(el, context) {
       },
       {
         name: 'Habits', what: 'Small repeated actions, including chores. Chronos tracks streaks.',
-        items: life.habit || [], meta,
+        items: life.habit || [], meta, notice: rhythmNotice(life.habit || []),
         actions: [
           canWizard('chore_setup') && ['Set up chores', () => openWizard('chore_setup')],
           canWidget('HabitTracker') ? ['Open tracker', () => openWidget('HabitTracker')] : ['Manage', () => openItems('habit')],
@@ -854,6 +897,7 @@ export function mount(el, context) {
       {
         name: 'Routines', what: 'Reusable sequences: routine → subroutine → microroutine → single action.',
         items: [...(life.routine || []), ...(life.subroutine || []), ...(life.microroutine || [])],
+        notice: rhythmNotice([...(life.routine || []), ...(life.subroutine || []), ...(life.microroutine || [])]),
         meta: (item) => `${item.type}${item.children ? ` · ${item.children} step${item.children === 1 ? '' : 's'}` : ''}`,
         actions: [['Open Routine Builder', () => openView('routine_builder', 'Routine Builder')]],
       },
@@ -874,7 +918,7 @@ export function mount(el, context) {
           name: 'Tasks', what: 'One-off things to get done. Give each a length; without one, Chronos plans it with your default length.',
           items: open,
           meta,
-          notice: unsized.length ? `${unsized.length} of these ha${unsized.length === 1 ? 's' : 've'} no length yet, so Chronos plans ${unsized.length === 1 ? 'it' : 'them'} as ${s.defaults?.item_minutes || 30} min. Set real lengths in Manage.` : '',
+          notice: [unsized.length ? `${unsized.length} of these ha${unsized.length === 1 ? 's' : 've'} no length yet, so Chronos plans ${unsized.length === 1 ? 'it' : 'them'} as ${s.defaults?.item_minutes || 30} min. Set real lengths in Manage.` : '', rhythmNotice(open)].filter(Boolean).join(' '),
           actions: [
             unsized.length && [`Give ${unsized.length === 1 ? 'it' : 'them'} 30 min`, () => sizeItems('task', unsized)],
             canWizard('brain_dump') && ['Brain Dump', () => openWizard('brain_dump')],
@@ -1005,7 +1049,9 @@ export function mount(el, context) {
     // Keep what the pilot was typing across re-renders.
     const oldForm = wrap.querySelector('form.home-capture');
     const draft = oldForm ? {
-      values: Object.fromEntries(Array.from(oldForm.elements).filter((el) => el.name).map((el) => [el.name, el.value])),
+      // Tick boxes (the days, Spread out) by what is ticked, not by value (issue 26).
+      values: Object.fromEntries(Array.from(oldForm.elements).filter((el) => el.name && el.type !== 'checkbox').map((el) => [el.name, el.value])),
+      checked: Array.from(oldForm.querySelectorAll('input[type=checkbox]:checked')).map((el) => `${el.name}=${el.value}`),
       focused: document.activeElement && oldForm.contains(document.activeElement) ? document.activeElement.name : '',
     } : null;
 
@@ -1026,6 +1072,7 @@ export function mount(el, context) {
         // A select only takes a value it still offers (lists change as items are added).
         if (el.tagName !== 'SELECT' || Array.from(el.options).some((o) => o.value === draft.values[el.name])) el.value = draft.values[el.name];
       });
+      form.querySelectorAll('input[type=checkbox]').forEach((el) => { el.checked = draft.checked.includes(`${el.name}=${el.value}`); });
       if (state.clearDraft) {
         form.name.value = '';
         // When and How often belong to the item just added, not to the next one
@@ -1033,6 +1080,10 @@ export function mount(el, context) {
         if (form.when) form.when.value = '';
         if (form.at_time) form.at_time.value = '';
         if (form.frequency) form.frequency.value = 'daily';
+        // Lighter version of, too (issue 73, 2026-12-08): after "Short walk",
+        // lighter version of Walk, the next habit typed was one as well.
+        if (form.mini_of) form.mini_of.value = '';
+        form.querySelectorAll('input[type=checkbox]').forEach((el) => { el.checked = false; });
         if (form.on_time) form.on_time.value = '';
         if (form.on_date) form.on_date.value = localISODate();
       }

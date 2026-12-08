@@ -9268,6 +9268,12 @@ class DashboardHandler(SimpleHTTPRequestHandler):
                             'template_membership': dn.get('template_membership'),
                             'is_template': bool(dn.get('is_template')),
                             'updated': upd,
+                            # What it needs and its lighter version (issue 70, 2026-12-08): the
+                            # Status Mapping wizard showed "none" for every item without them,
+                            # so its Merge overwrote needs an item had and its Undo wiped them.
+                            'status_requirements': dn.get('status_requirements'),
+                            'mini_of': dn.get('mini_of'),
+                            'mini_variant': dn.get('mini_variant'),
                         }
                         if current_type == 'project':
                             entry['state'] = dn.get('state') or dn.get('status')

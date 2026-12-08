@@ -626,6 +626,16 @@ def _life():
                 value = lowered.get(field)
                 if value not in (None, "", [], {}):
                     row[field] = value if isinstance(value, (str, int, float, bool, list)) else str(value)
+            # A "how often" Kairos cannot read is never planned (issue 26, 2026-12-08):
+            # Home names these instead of leaving them silently off every plan.
+            # The same reading Kairos uses (recurrence.parse_frequency).
+            if item_type in _LIBRARY_TYPES and lowered.get("frequency") not in (None, "", [], {}):
+                try:
+                    from modules.scheduler import recurrence as _Recurrence
+                    if _Recurrence.parse_frequency(lowered.get("frequency"))["rhythm"] == "unknown":
+                        row["rhythm_unreadable"] = True
+                except Exception:
+                    pass
             children = lowered.get("children")
             sequence = lowered.get("sequence")
             row["children"] = (len(children) if isinstance(children, list) else 0) + (

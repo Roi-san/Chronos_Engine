@@ -255,7 +255,7 @@ const HELP_TEXT = {
   MapOfHappiness: 'Map of Happiness Wizard: Capture needs, rank them, and map item coverage against what matters most.',
   NewYearResolutions: 'New Year Resolutions Wizard: Draft yearly resolutions and supporting structure for the coming year.',
   SelfAuthoring: 'Self Authoring Wizard: Work through structured reflection and planning prompts across life areas.',
-  StatusMapping: 'Status Mapping Wizard: Configure dashboard status axes, labels, and available value options.'
+  StatusMapping: 'Status Mapping Wizard: what items need (energy, health ...) and their lighter versions, for bad days.'
 };
 
 function getHelpTip(name, fallback) {

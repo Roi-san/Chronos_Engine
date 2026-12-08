@@ -165,7 +165,7 @@ def next_streak(streak: Any, last_done: Any, done: Any, frequency: Any, *,
         return 1
     item = {"name": name, "frequency": frequency, "current_streak": streak,
             "last_completed": last.isoformat(), "completion_dates": [last.isoformat(), day.isoformat()]}
-    return streak_at(item, max(day, last), skipped_days=skipped_days)
+    return streak_at(item, max(day, last), skipped_days=skipped_days, lighter_days=())
 
 
 def _streak_settings(user_dir: Optional[str] = None) -> Dict[str, Any]:
@@ -246,8 +246,77 @@ def _skip_logged(user_dir: str, day: date, key: str) -> bool:
     return key in Periods.skipped_names_by_date(user_dir, day, day).get(day, set())
 
 
+# -------------------------------------------- lighter versions and streaks
+
+# The library read for `lighter_done_days`, kept while no file in it changed
+# (name, size and modification time of every file): a streak is read for every
+# habit on a page, and reading every item for each one would be slow.
+_LIBRARY_CACHE: Dict[str, Tuple[Tuple[Any, ...], List[Dict[str, Any]]]] = {}
+
+
+def _library_fingerprint(user_dir: str) -> Tuple[Any, ...]:
+    rows: List[Tuple[Any, ...]] = []
+    for dirname in SCHEDULABLE_DIRS.values():
+        folder = os.path.join(user_dir, dirname)
+        if not os.path.isdir(folder):
+            continue
+        for filename in sorted(os.listdir(folder)):
+            if not filename.endswith(".yml"):
+                continue
+            try:
+                stat = os.stat(os.path.join(folder, filename))
+            except OSError:
+                continue
+            rows.append((dirname, filename, stat.st_mtime_ns, stat.st_size))
+    return tuple(rows)
+
+
+def _cached_library(user_dir: str) -> List[Dict[str, Any]]:
+    fingerprint = _library_fingerprint(user_dir)
+    hit = _LIBRARY_CACHE.get(user_dir)
+    if hit is not None and hit[0] == fingerprint:
+        return hit[1]
+    items = read_library(user_dir)
+    _LIBRARY_CACHE[user_dir] = (fingerprint, items)
+    return items
+
+
+def lighter_done_days(item: Dict[str, Any], user_dir: Optional[str] = None) -> set:
+    """
+    The days a lighter version of `item` was done: the `completion_dates` and
+    `last_completed` of every item that is its lighter version (`mini_of`
+    pointing at it, or its own `mini_variant`; `Periods.mini_names_for`).
+
+    Issue 68 (decided by the pilot 2026-12-08): doing the lighter version on a
+    bad day counts as doing the item for its streak, as it already did for
+    commitments and for "done this period". Before, Short walk on a sick day
+    used up Walk's free day, or broke its streak.
+    """
+    if not isinstance(item, dict) or not _token(item.get("name")):
+        return set()
+    if user_dir is None:
+        from modules import item_manager as ItemManager
+        user_dir = ItemManager.USER_DIR
+    try:
+        library = _cached_library(user_dir)
+    except Exception:
+        return set()
+    names = set(Periods.mini_names_for(item, library))
+    if not names:
+        return set()
+    days = set()
+    for other in library:
+        if _token(other.get("name")) not in names:
+            continue
+        raw = other.get("completion_dates")
+        values = list(raw) if isinstance(raw, list) else []
+        values.append(other.get("last_completed"))
+        days.update(day for day in (Periods.parse_day(v) for v in values) if day is not None)
+    return days
+
+
 def streak_at(item: Dict[str, Any], at: Any = None, *, skipped_days: Optional[Iterable[Any]] = None,
-              user_dir: Optional[str] = None) -> int:
+              user_dir: Optional[str] = None, lighter_days: Optional[Iterable[Any]] = None) -> int:
     """
     An item's streak on the day `at` (default today), counted from its history
     (issue 64, decided by the pilot 2026-12-08). The one rule for streaks: the
@@ -272,6 +341,9 @@ def streak_at(item: Dict[str, Any], at: Any = None, *, skipped_days: Optional[It
     With no dates at all the stored number is returned as it is. Since it is
     counted from the history, a day logged later (the check-in, up to 7 days
     back) mends a streak.
+    - a turn where only its lighter version was done (issue 68): done, so one
+      more, as for commitments. `lighter_days` gives those days; None looks
+      them up (`lighter_done_days`); `()` leaves them out.
     """
     if not isinstance(item, dict):
         return 0
@@ -279,6 +351,9 @@ def streak_at(item: Dict[str, Any], at: Any = None, *, skipped_days: Optional[It
         stored = int(item.get("current_streak") or 0)
     except (TypeError, ValueError):
         stored = 0
+    if user_dir is None:
+        from modules import item_manager as ItemManager
+        user_dir = ItemManager.USER_DIR
     raw_dates = item.get("completion_dates")
     dates = [Periods.parse_day(v) for v in (raw_dates if isinstance(raw_dates, list) else [])]
     last = Periods.parse_day(item.get("last_completed"))
@@ -287,9 +362,14 @@ def streak_at(item: Dict[str, Any], at: Any = None, *, skipped_days: Optional[It
         done_days.add(last)
     elif done_days:
         last = max(done_days)
+    if lighter_days is None:
+        lighter = lighter_done_days(item, user_dir)
+    else:
+        lighter = {day for day in (Periods.parse_day(v) for v in lighter_days) if day is not None}
+    done_days |= lighter
     if not done_days:
         return max(stored, 0)
-    if not isinstance(raw_dates, list) or not raw_dates:
+    if (not isinstance(raw_dates, list) or not raw_dates) and not lighter:
         if stored <= 0:
             return 0
     day = Periods.parse_day(at) if at is not None else date.today()
@@ -299,9 +379,6 @@ def streak_at(item: Dict[str, Any], at: Any = None, *, skipped_days: Optional[It
     info = parse_frequency(item.get("frequency"))
     if info["rhythm"] not in ("period", "weekdays"):
         info = {"rhythm": "daily"}
-    if user_dir is None:
-        from modules import item_manager as ItemManager
-        user_dir = ItemManager.USER_DIR
     settings = _streak_settings(user_dir)
     strict = _setting_on(settings, "skip_breaks_streak", False)
     free_ok = info["rhythm"] in ("daily", "weekdays") and _setting_on(settings, "streak_free_day", True)

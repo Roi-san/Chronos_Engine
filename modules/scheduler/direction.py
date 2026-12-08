@@ -28,7 +28,7 @@ Days, periods and "was it done" come from periods.py, the one shared helper
 from __future__ import annotations
 
 import os
-from datetime import date
+from datetime import date, timedelta
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 import yaml
@@ -205,6 +205,13 @@ def evaluate_commitment(
 
     A scaled-down version of a target (its mini) counts toward the commitment:
     stretching at home on a sick day keeps "3 workouts a week" alive.
+
+    `spread_out: true` on the commitment (issue 74, decided by the pilot
+    2026-12-08: "for gym its better to do so. but for some other things it might
+    not ... the user must have some option"): the day after one was done it
+    rests (state "resting", level 0, so it does not bring its habit into the
+    plan), as long as resting still leaves enough days in the period (slack of
+    1 or more). Without it, as before: pushed every day until met.
     """
     kind, times, period = _rule(commitment)
     targets = _targets(commitment)
@@ -218,11 +225,13 @@ def evaluate_commitment(
     library = list(library_by_name.values())
 
     rows = []
+    done_any: Set[date] = set()
     for row in targets:
         identity = _identity(row.get("type"), row.get("name"))
         item = library_by_identity.get(identity)
         names = [_token(row.get("name"))] + mini_names_for(item, library)
         days = _done_dates(item, names, library_by_name, completed_by_date)
+        done_any.update(days)
         # Days, except a per-target count ("post 10 times a week"), which counts
         # each time (issue 28, decided 2026-12-07; the tracker counts the same way).
         per_day = Periods.done_times_by_date(item, names, library_by_name, completed_by_date) if per_target else {d: 1 for d in days}
@@ -272,6 +281,14 @@ def evaluate_commitment(
         state, level = "on_track", 0.2
     if remaining > 0 and missed_previous:
         level = min(1.0, level + 0.2)
+    # Spread out (issue 74): a day's rest after each one while there is room.
+    spread_out = _token(commitment.get("spread_out")) in ("true", "yes", "on", "1")
+    resting = (
+        spread_out and remaining > 0 and slack >= 1 and period != "day"
+        and target_date not in done_any and (target_date - timedelta(days=1)) in done_any
+    )
+    if resting:
+        state, level = "resting", 0.0
 
     unit = {"day": "today", "week": "this week", "month": "this month"}.get(period, f"this {period}")
     if state == "met":
@@ -283,6 +300,7 @@ def evaluate_commitment(
             "at_risk": "only one day to spare",
             "tightening": "two days to spare",
             "on_track": "on track",
+            "resting": "resting today (spread out), back tomorrow",
         }[state]
         if period == "day":
             reason = f"{progress} of {required_total} done today: still to do today"
@@ -293,7 +311,7 @@ def evaluate_commitment(
             reason += "; missed last time"
 
     # How many must happen today for the period to still work out.
-    need_today = 0 if remaining <= 0 else max(1, remaining - (days_left - 1))
+    need_today = 0 if remaining <= 0 or resting else max(1, remaining - (days_left - 1))
     return {
         "name": str(commitment.get("name")).strip(),
         "period": period,
@@ -306,6 +324,7 @@ def evaluate_commitment(
         "level": round(level, 3),
         "missed_previous": missed_previous,
         "need_today": need_today,
+        "spread_out": spread_out,
         "per_target": per_target,
         "reason": reason,
         "targets": rows,
