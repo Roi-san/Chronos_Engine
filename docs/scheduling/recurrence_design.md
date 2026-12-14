@@ -205,7 +205,7 @@ Example (the lived week, `d9`): Stretch done Monday to Wednesday, Thursday not o
 
 ### Proposed: every N days
 
-Not built (issue 26, next task 8 in `docs/ISSUES_AND_NEXT_STEPS.md`). The pilot asked for the rules first (2026-12-08, batch 2 (i)); they are proposed here for their OK:
+Not built (issue 26, next task 8 in `docs/ISSUES_AND_NEXT_STEPS.md`). The pilot asked for the rules first (2026-12-08, batch 2 (i)); they are proposed here for their OK. **2026-12-14: the pilot moved it to the next session, to be settled with the friend's advice** before it is built:
 
 - Written `frequency: every 2 days`; "every other day" means 2.
 - Due N days after it was last done (or its lighter version was); before the first time, due from the day it was created.

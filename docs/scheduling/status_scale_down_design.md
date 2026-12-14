@@ -253,6 +253,6 @@ Found and fixed (the pilot's batch 1, OK'd 2026-12-08):
 - **Issue 71:** the wizard's step 3 links a lighter version to an item that already exists: it writes `mini_of: <full item>` on the lighter item (as Home does) and clears an old link on another item.
 - **Issue 73** (found while doing 69): Home kept "Lighter version of" filled after a save, so the next habit typed became a lighter version too.
 
-Found, not fixed: **issue 72**, the status of a Sick day stays the next day until it is changed (one current status, not one per day; the Status nudge asks only after 4 hours).
+Found, not fixed: **issue 72**, the status of a Sick day stays the next day until it is changed (one current status, not one per day; the Status nudge asks only after 4 hours). **Decided by the pilot 2026-12-14: not a bug, but Chronos should ask each morning** ("we dont know how sick we gon be"); to build (tracker, next task 9).
 
 Checked: full suite 801 passed, 0 failed; six dumps identical; `scripts/regression/bad_day_check.js` 20 of 20 (the walk above, and the wizard: only Gym ticked, Short gym linked, Undo restores Gym's needs).
