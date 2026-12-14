@@ -385,3 +385,9 @@ Every change made on the `home-hub` and `home-hub-fixes` branches, oldest first:
 - **Written.** Tracker: #72 decided (ask each morning; not built, next task 9, with the shape still to confirm: where it asks, and whether Plan my day waits); #75 new (minor, later); next task 8 moved to the next session with the friend's advice. `docs/scheduling/recurrence_design.md`, `docs/scheduling/status_scale_down_design.md`, `scripts/regression/README.md` and `docs/NEXT_SESSION.md` say the same. No code changed.
 - **Pushed** on the pilot's go: `9a13e1d`, `51f79f0`, `20be677`, `3ae4e27` and this docs commit.
 - **Next.** The pilot writes their real life into Chronos; next session starts by asking how that went.
+
+## 2026-12-14 15:40-16:00 · docs only · a merge guide for the friend's agent
+
+- **Why.** The pilot: a synthesised version of all changes "such that my friend can just use his agent to compare his own version to ours", keeping in mind the friend has worked on it since, "mostly trimming things and putting gates and just reducing some functionalities", and that "his agent will be reading" it.
+- **Written.** `docs/MERGE_GUIDE.md`: the base (`07a2bf1`, nothing newer on GitHub as of today), git commands to compare, the places this branch touches the alpha gates (the tracked `user/settings/alpha_gate_settings.yml` turns the gates off and should not override the friend's), every change by area with its code, test and what it needs (so a trimmed area can be skipped), the shared helpers, new fields and settings, what matters in a trimmed copy, open issues, tests. Facts taken from `git diff 07a2bf1` and the tracker; no code changed.
+- **Pushed** on the pilot's go.
